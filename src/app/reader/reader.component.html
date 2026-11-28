@@ -1,0 +1,49 @@
+<main dir="rtl">
+    <div class="top">
+        <div id="top-container">
+            <h1>متصفح سور القرآن</h1>
+            <label for="surah-search-title">اسم السورة</label>
+            <input id="surah-search-title" type="text" class="full-width" [(ngModel)]="searchText"
+                   placeholder="ابحث باسم السورة…" autocomplete="off">
+            <label for="surah-search-number">رقم السورة</label>
+            <input id="surah-search-number" type="text" inputmode="numeric" class="full-width"
+                   [(ngModel)]="searchNumber" placeholder="ابحث برقم السورة…" autocomplete="off">
+            <nav id="suwar-list-container" class="scroll-container" aria-label="سور القرآن">
+                <ul id="suwar-list">
+                    @for (surah of filteredSuwar; track surah.order) {
+                        <li>
+                            <a [href]="surahHref(surah.order)" class="surah-link"
+                               [attr.aria-current]="selectedSurah?.order === surah.order ? 'page' : null">
+                                {{surah.order}}. {{surah.title}}
+                            </a>
+                        </li>
+                    }
+                </ul>
+                @if (!filteredSuwar.length) {
+                    <p role="status">لم يتم العثور على السورة</p>
+                }
+            </nav>
+        </div>
+    </div>
+    <div id="main-container">
+        @if (selectedSurah; as surah) {
+            <section id="surah">
+                <a class="stats-reading-link" [href]="statisticsHref(surah.order)">إحصاءات هذه السورة ←</a>
+                <h2>سورة {{surah.title}}</h2>
+                @if (surah.order !== 1 && surah.order !== 9) {
+                    <p>بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</p>
+                }
+                @for (ayah of verses; track ayah.verse_id) {
+                    <p [id]="'ayah-' + ayah.verse_id" class="ayah">
+                        {{ayah.text}}
+                        <a class="link" [href]="surahHref(surah.order, 'ayah-' + ayah.verse_id)"
+                           [attr.aria-label]="'رابط الآية ' + ayah.verse_id"
+                           (click)="scrollIfCurrent($event, 'ayah-' + ayah.verse_id)">({{ayah.verse_id}})</a>
+                    </p>
+                }
+            </section>
+        } @else {
+            <p role="status">لم نجد سورة بهذا الرقم.</p>
+        }
+    </div>
+</main>

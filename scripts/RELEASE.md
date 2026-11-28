@@ -1,10 +1,12 @@
-Before committing and pushing gh-pages:
+# Angular and GitHub Pages releases
 
-1. Run `npm run release` to regenerate version.json and version all local scripts and CSS with a hash of runtime files and views.
-2. Run the Karma suite and `npm run check:release`.
-3. Commit the runtime changes together with index.html and version.json. Push normally; preserve history.
-4. Verify the Pages build, version.json and a saved-search reload on the public URL.
+Angular runtime and build tools are pinned together in package.json and package-lock.json. Install with `npm ci` on a supported Node.js version. Run `npm start` for a development server and `npm test` for the Jasmine corpus and search tests.
 
-Startup checks version.json without caching before Angular starts. An outdated page gets one automatic reload with a versioned document URL, preserving the complete saved-search fragment. Failed/offline checks allow the cached app to start. Views and includes carry the same release version as scripts. While the app is open, a five-minute/visibility check offers an update instead of discarding current edits. The app does not install a service worker.
+1. Run `npm run release` to build the production Angular app. It writes the root index.html and version.json and copies content-addressed bundles to assets/angular. The source modules use the original Quran corpus and query builder, so existing model hashes and same-origin model URLs remain valid.
+2. Run `npm run check:release` to check the source fingerprint and every recorded release file. Serve the repository root through an HTTP server under `/quran/` and run the Playwright checks in this directory. The same release also works from a project subdirectory.
+3. Commit the source and generated release together and push to gh-pages without changing history. Verify the Pages build, live version.json and the saved-link route.
+4. To publish the Angular build somewhere else, serve dist/quran/browser from `npm run build`. That directory includes the models and corpus assets.
 
-D3 is pinned in package.json and bundled as js/d3.v7.min.js, with its license in js/d3-LICENSE.txt. To update it, update the pinned npm dependency and copy node_modules/d3/dist/d3.min.js and node_modules/d3/LICENSE to those paths before running npm run release. Charts use the same statistics data as the tables; D3 is never fetched from a runtime CDN.
+Hash routes preserve existing `#!/search`, `#!/surah`, `#!/questions`, `#!/statistics` and `#!/search-features` links. A stale published document reloads once with the current release ID and keeps the hash. While the app is open, a five-minute or visibility check offers the update. Development builds skip the release check.
+
+D3 is bundled from the pinned npm dependency. The planner and the semantic verse worker still fetch their versioned, same-origin assets only on demand.

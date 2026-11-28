@@ -1,0 +1,63 @@
+import {
+    ChangeDetectionStrategy,
+    ChangeDetectorRef,
+    Component,
+    DestroyRef,
+    inject,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { SearchAssistantComponent } from '../assistant/search-assistant.component';
+import { PageLocation } from '../core/page-location';
+import { createSearchState } from './search-state.mjs';
+
+@Component({
+    selector: 'quran-search',
+    standalone: true,
+    imports: [FormsModule, SearchAssistantComponent],
+    templateUrl: './search.html',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class SearchComponent {
+    private readonly location = inject(PageLocation);
+    private readonly changeDetector = inject(ChangeDetectorRef);
+    private readonly destroyRef = inject(DestroyRef);
+
+    readonly vm = createSearchState({
+        location: this.location,
+        onChange: () => this.changeDetector.markForCheck(),
+    });
+
+    readonly applyAssistantProposal = (
+        proposal: Parameters<typeof this.vm.applyAssistantProposal>[0],
+    ) => this.vm.applyAssistantProposal(proposal);
+
+    constructor() {
+        this.location.changes
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe(() => {
+                this.vm.restoreLocation(this.location.read());
+                this.changeDetector.markForCheck();
+            });
+        this.destroyRef.onDestroy(() => this.vm.destroy());
+    }
+
+    get filteredLibrary() {
+        return this.vm.libraryEntries.filter(this.vm.libraryMatchesGroup);
+    }
+
+    importLibrary(event: Event) {
+        const input = event.currentTarget as HTMLInputElement;
+        const file = input.files?.item(0);
+        input.value = '';
+        if (file) this.vm.importLibraryFile(file);
+    }
+
+    onFrequencyScroll(event: Event) {
+        this.vm.onScroll(event.currentTarget as HTMLElement);
+    }
+
+    selectInput(event: Event) {
+        (event.currentTarget as HTMLInputElement).select();
+    }
+}

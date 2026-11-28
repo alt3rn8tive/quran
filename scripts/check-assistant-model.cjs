@@ -1,6 +1,8 @@
 // Real, published candidate through the website. Run after local candidate publication.
 const fs = require("node:fs"),
     assert = require("node:assert/strict"),
+    path = require("node:path"),
+    { pathToFileURL } = require("node:url"),
     { chromium } = require("playwright");
 const base = process.argv[2] || "http://127.0.0.1:8780/quran/";
 (async () => {
@@ -29,6 +31,9 @@ const base = process.argv[2] || "http://127.0.0.1:8780/quran/";
     const gold = [...training, ...demonstrations].find(
         (row) => row.request === info.examples[0],
     ).expected;
+    const { default: builder } = await import(
+        pathToFileURL(path.resolve(path.dirname(info.client), "vendor/query-builder.mjs")).href
+    );
     const browser = await chromium.launch({
         executablePath: process.env.CHROME_BIN || "/usr/bin/chromium",
         args: ["--no-sandbox", "--disable-dev-shm-usage"],
@@ -42,6 +47,19 @@ const base = process.argv[2] || "http://127.0.0.1:8780/quran/";
         page.on("pageerror", (error) => errors.push(error.message));
         page.on("request", (r) => {
             if (r.url().includes("/models/")) requests.push(r.url());
+        });
+        // Observe the model's response at its browser API boundary, independent of Angular.
+        await page.addInitScript(() => {
+            const BrowserWorker = window.Worker;
+            window.Worker = class extends BrowserWorker {
+                constructor(url, options) {
+                    super(url, options);
+                    if (!new URL(url, location.href).pathname.endsWith("/planner-worker.js")) return;
+                    this.addEventListener("message", ({ data }) => {
+                        if (data.result?.status === "suggestion") window.__observedPlannerProposal = data.result;
+                    });
+                }
+            };
         });
         await page.goto(base + "#!/search");
         await page.waitForSelector(".query-block");
@@ -64,33 +82,19 @@ const base = process.argv[2] || "http://127.0.0.1:8780/quran/";
             .getByRole("button", { name: "اقترح أجزاء البحث", exact: true })
             .click();
         await page.waitForSelector(".assistant-proposal", { timeout: 60000 });
-        const matchesGold = (gold) => {
-            const proposed = angular
-                .element(document.querySelector("quran-search-assistant"))
-                .isolateScope().assistant.proposal;
-            const canonical = (x) =>
-                Array.isArray(x)
-                    ? x.map(canonical)
-                    : x && typeof x === "object"
-                      ? Object.fromEntries(
-                            Object.keys(x)
-                                .sort()
-                                .map((k) => [k, canonical(x[k])]),
-                        )
-                      : x;
-            return (
-                JSON.stringify(canonical(proposed.blocks)) ===
-                    JSON.stringify(
-                        canonical(QuranQueryBuilder.normalise(gold.blocks)),
-                    ) &&
-                JSON.stringify(canonical(proposed.reference)) ===
-                    JSON.stringify(canonical(gold.reference)) &&
-                JSON.stringify(canonical(proposed.settings || {})) ===
-                    JSON.stringify(canonical(gold.settings || {}))
+        async function assertProposal(target) {
+            const proposed = await page.evaluate(() => window.__observedPlannerProposal);
+            const expectedBlocks = builder.normalise(target.blocks);
+            assert.deepEqual(proposed?.blocks, expectedBlocks);
+            assert.deepEqual(proposed?.reference, target.reference);
+            assert.deepEqual(proposed?.settings || {}, target.settings || {});
+            assert.deepEqual(
+                await page.locator(".assistant-proposal ol > li").allTextContents(),
+                expectedBlocks.map(builder.preview),
+                "The preview displays the blocks returned by the model",
             );
-        };
-        const valid = await page.evaluate(matchesGold, gold);
-        assert.ok(valid, "Real model proposes the exact intended settings");
+        }
+        await assertProposal(gold);
         assert.equal(
             await page.locator(".assistant-examples button").count(),
             info.examples.length,
@@ -105,8 +109,8 @@ const base = process.argv[2] || "http://127.0.0.1:8780/quran/";
             await page
                 .getByRole("button", { name: request, exact: true })
                 .click();
-            assert.equal(
-                await page.locator("#assistant-request").inputValue(),
+            await page.waitForFunction(
+                (value) => document.querySelector("#assistant-request")?.value === value,
                 request,
             );
             await page
@@ -115,7 +119,7 @@ const base = process.argv[2] || "http://127.0.0.1:8780/quran/";
             await page.waitForSelector(".assistant-proposal", {
                 timeout: 60000,
             });
-            assert.ok(await page.evaluate(matchesGold, target), request);
+            await assertProposal(target);
         }
         await page.setViewportSize({ width: 320, height: 844 });
         assert.equal(
@@ -151,37 +155,28 @@ const base = process.argv[2] || "http://127.0.0.1:8780/quran/";
         const saved = page.url();
         await page.reload();
         await page.waitForSelector(".query-block");
-        const restored = await page.evaluate(() =>
-            JSON.parse(
-                QuranSearchLink.parameters(
-                    angular
-                        .element(document.querySelector(".ng-view"))
-                        .injector()
-                        .get("$location")
-                        .search(),
-                ).qb,
-            ),
-        );
+        const serialized = new URLSearchParams(new URL(saved).hash.split("?")[1].split("#")[0]).get("q");
+        assert.match(serialized, /^v1\.[\w-]+$/);
+        const compact = JSON.parse(Buffer.from(serialized.slice(3), "base64url").toString("utf8"));
+        const restored = JSON.parse(compact.qb);
         assert.equal(restored[0].type, gold.blocks[0].type);
         assert.equal(restored[0].value, gold.blocks[0].value);
         if (gold.settings) {
             assert.equal(
                 await page
-                    .locator(
-                        'input[ng-model="searchConfig.searchFromBeginning"]',
-                    )
+                    .locator("#search-from-beginning")
                     .isChecked(),
                 gold.settings.searchFromBeginning,
             );
             assert.equal(
                 await page
-                    .locator('input[ng-model="searchConfig.searchOnEnd"]')
+                    .locator("#search-on-end")
                     .isChecked(),
                 gold.settings.searchOnEnd,
             );
             assert.equal(
                 await page
-                    .locator('input[ng-model="shouldRemoveLastHarakah"]')
+                    .locator("#remove-last-harakah")
                     .isChecked(),
                 gold.settings.removeLastHarakah,
             );
@@ -216,12 +211,7 @@ const base = process.argv[2] || "http://127.0.0.1:8780/quran/";
         await page
             .getByRole("button", { name: "إلغاء التحميل", exact: true })
             .click();
-        await page.waitForFunction(
-            () =>
-                angular
-                    .element(document.querySelector("quran-search-assistant"))
-                    .isolateScope().assistant.status === "idle",
-        );
+        await page.getByRole("button", { name: "تنزيل وتشغيل المساعد", exact: true }).waitFor();
         assert.ok(
             !(await page.locator("#assistant-request").count()),
             "Cancellation leaves the manual builder available",

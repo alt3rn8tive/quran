@@ -1,0 +1,206 @@
+<main class="questions-page" dir="rtl">
+    <header class="questions-heading">
+        <h1>أسئلة من القرآن</h1>
+        <p>اسأل بالعربية واقرأ الآيات في سياقها، أو اختر سؤالاً من قائمة الموضوعات.</p>
+    </header>
+
+    <div class="questions-layout">
+        <div class="questions-main">
+            <section class="questions-composer" aria-labelledby="questions-input-label">
+                <form #questionForm="ngForm" (ngSubmit)="ask()">
+                    <label id="questions-input-label" for="questions-input">ما سؤالك؟</label>
+                    <div class="questions-input-row">
+                        <input id="questions-input" type="text" name="question" [(ngModel)]="input"
+                               maxlength="320" placeholder="كيف أدخل الجنة؟"
+                               aria-describedby="questions-input-hint" autocomplete="off" required>
+                        <button type="submit" class="questions-primary"
+                                [disabled]="!ready || questionForm.invalid">ابحث عن إجابة</button>
+                    </div>
+                    <p class="questions-input-hint" id="questions-input-hint">
+                        عند السؤال عن لفظ محدد، ضعه بين «علامتي اقتباس» واكتب الحركات التي تريد مطابقتها.
+                    </p>
+                </form>
+                @if (examples.length) {
+                    <div class="questions-examples">
+                        <span>أسئلة مقترحة</span>
+                        @for (topic of examples; track topic.id) {
+                            <button type="button" (click)="askExample(topic.question)">{{topic.question}}</button>
+                        }
+                        <button type="button" (click)="askExample('أين وردت كلمة «دَيْنٍ»؟')">
+                            أين وردت كلمة «دَيْنٍ»؟
+                        </button>
+                        <button type="button" (click)="askExample('من قال «رب أرني كيف تحيي الموتى»؟')">
+                            من قال «رب أرني كيف تحيي الموتى»؟
+                        </button>
+                    </div>
+                }
+                @if (!ready && !error) {
+                    <p class="questions-state" role="status">يجري فتح فهرس الأسئلة…</p>
+                }
+                @if (error) {
+                    <div class="questions-catalog-error">
+                        <p class="questions-state questions-error" role="alert">{{error}}</p>
+                        <button type="button" (click)="loadCatalog()">إعادة تحميل الأسئلة</button>
+                    </div>
+                }
+            </section>
+
+            @if (submitted) {
+                <div class="questions-response" id="questions-response" role="region" aria-label="نتائج السؤال"
+                     tabindex="-1">
+                    @if (interpretation.length) {
+                        <section class="questions-interpretation" aria-labelledby="questions-interpretation-title">
+                            <h2 id="questions-interpretation-title">فهم السؤال</h2>
+                            <dl>
+                                @for (item of interpretation; track item.label) {
+                                    <div>
+                                        <dt>{{item.label}}</dt>
+                                        <dd><bdi>{{item.value}}</bdi></dd>
+                                    </div>
+                                }
+                            </dl>
+                        </section>
+                    }
+
+                    @if (answer; as current) {
+                        <section class="questions-answer" aria-labelledby="questions-answer-title">
+                            <header class="questions-answer-header">
+                                <span class="questions-kicker">
+                                    {{current.kind === 'extractive' ? 'إجابة مستخرجة من الآيات' : 'إجابة من الآيات'}}
+                                </span>
+                                <h2 id="questions-answer-title">{{current.question}}</h2>
+                            </header>
+                            @for (point of current.points; track $index) {
+                                <article class="questions-point">
+                                    <h3>{{point.text}}</h3>
+                                    @for (verse of point.verses; track verse.ref) {
+                                        <figure class="questions-ayah">
+                                            <blockquote>{{verse.text}}</blockquote>
+                                            <figcaption>
+                                                <a [href]="verse.href" [attr.aria-label]="'قراءة ' + verse.label + ' في سياق السورة'">
+                                                    <span>{{verse.label}}</span>
+                                                    <span aria-hidden="true">←</span>
+                                                </a>
+                                            </figcaption>
+                                        </figure>
+                                    }
+                                </article>
+                            }
+                        </section>
+                    }
+
+                    @if (clarification || (!answer && !reference)) {
+                        <p class="questions-abstention" role="status">
+                            {{clarification || 'لم أجد إجابة مباشرة لهذا السؤال.'}}
+                        </p>
+                    }
+
+                    @if (!blockCandidates && relatedTopics.length) {
+                        <div class="questions-examples">
+                            <span>أسئلة قريبة من سؤالك</span>
+                            @for (topic of relatedTopics; track topic.id) {
+                                <button type="button" (click)="askExample(topic.question)">{{topic.question}}</button>
+                            }
+                        </div>
+                    }
+
+                    @if (canSearchSemantically) {
+                        <section class="questions-semantic" aria-labelledby="questions-semantic-title">
+                            <div>
+                                <h2 id="questions-semantic-title">ابحث بحسب المعنى</h2>
+                                @if (retrieval.status === 'ready') {
+                                    <p id="questions-semantic-info">رتّب الآيات بحسب صلتها بالسؤال داخل متصفحك.</p>
+                                } @else {
+                                    <p id="questions-semantic-info">
+                                        يمكن للمساعد اقتراح آيات ذات صلة بالمعنى. يعمل في متصفحك، ويحتاج إلى تنزيل نحو
+                                        {{retrieval.megabytes}} ميغابايت عند الاستخدام الأول.
+                                    </p>
+                                }
+                            </div>
+                            <div class="questions-semantic-actions">
+                                @if (semanticBusy) {
+                                    <button type="button" (click)="cancelSemantic()">إلغاء</button>
+                                } @else {
+                                    <button type="button" (click)="searchSemantically()" aria-describedby="questions-semantic-info">
+                                        {{retrieval.status === 'ready' ? 'ترتيب الآيات' : 'نزّل النموذج وابحث'}}
+                                    </button>
+                                }
+                            </div>
+                            @if (retrieval.status === 'loading') {
+                                <progress max="100" [attr.value]="retrieval.progress"
+                                          aria-label="تنزيل نموذج البحث بحسب المعنى"></progress>
+                            }
+                            @if (retrieval.status === 'searching') {
+                                <p class="questions-semantic-status" role="status">يجري ترتيب الآيات بحسب صلتها بالسؤال…</p>
+                            }
+                            @if (retrieval.message) {
+                                <p class="questions-semantic-status" role="status">{{retrieval.message}}</p>
+                            }
+                        </section>
+                    }
+
+                    @if (reference || (!answer && !blockCandidates && results.length)) {
+                        <section class="questions-related" aria-label="الآيات">
+                            @if (!reference) {
+                                <button class="questions-candidates-toggle" type="button"
+                                        (click)="candidatesOpen = !candidatesOpen"
+                                        [attr.aria-expanded]="candidatesOpen" aria-controls="questions-result-verses">
+                                    {{candidatesOpen ? 'طيّ الآيات المقترحة' : 'عرض الآيات المقترحة'}}
+                                </button>
+                            }
+                            <div id="questions-result-verses" [hidden]="!reference && !candidatesOpen">
+                                <header class="questions-answer-header">
+                                    <h2 id="questions-related-title">{{resultTitle}}</h2>
+                                    <p class="questions-submitted">{{submitted}}</p>
+                                    @if (canSwitchResults) {
+                                        <button type="button" (click)="switchResults()">
+                                            {{showingSemantic ? 'عرض مطابقات الكلمات' : 'عرض الاقتراحات بحسب المعنى'}}
+                                        </button>
+                                    }
+                                </header>
+                                @if (reference && !results.length) {
+                                    <p class="questions-state" role="status">لم نجد آية بهذا الرقم. راجع رقم السورة والآية.</p>
+                                }
+                                @for (verse of results; track verse.ref) {
+                                    <figure class="questions-ayah">
+                                        <blockquote>{{verse.text}}</blockquote>
+                                        <figcaption>
+                                            <a [href]="verse.href" [attr.aria-label]="'قراءة ' + verse.label + ' في سياق السورة'">
+                                                <span>{{verse.label}}</span>
+                                                <span aria-hidden="true">←</span>
+                                            </a>
+                                        </figcaption>
+                                    </figure>
+                                }
+                                @if (canShowMore) {
+                                    <button class="questions-more" type="button" (click)="more()">عرض مزيد من الآيات</button>
+                                }
+                            </div>
+                        </section>
+                    }
+                </div>
+            }
+        </div>
+
+        @if (topics.length) {
+            <aside class="questions-catalog" aria-labelledby="questions-catalog-title">
+                <h2 id="questions-catalog-title">تصفّح الموضوعات</h2>
+                <label for="questions-topic-filter">تصفية القائمة</label>
+                <input id="questions-topic-filter" type="text" [(ngModel)]="topicFilter" maxlength="100"
+                       placeholder="مثل الرحمة أو الصبر" autocomplete="off">
+                <ul class="questions-topic-list">
+                    @for (topic of visibleTopics; track topic.id) {
+                        <li>
+                            <button type="button" (click)="askExample(topic.question)"
+                                    [class.questions-topic-active]="answer?.question === topic.question">
+                                {{topic.question}}
+                            </button>
+                        </li>
+                    } @empty {
+                        <li class="questions-state">لا يوجد موضوع بهذا النص.</li>
+                    }
+                </ul>
+            </aside>
+        }
+    </div>
+</main>

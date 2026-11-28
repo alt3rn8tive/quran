@@ -74,9 +74,7 @@ const base = process.argv[2] || "http://127.0.0.1:8780/quran/";
             assert.equal(await initial.inputValue(), "علم");
             assert.equal(
                 await page
-                    .locator(
-                        'input[ng-model="searchConfig.searchFromBeginning"]',
-                    )
+                    .locator("#search-from-beginning")
                     .isChecked(),
                 false,
             );
@@ -115,21 +113,19 @@ const base = process.argv[2] || "http://127.0.0.1:8780/quran/";
             await page.waitForSelector(".surrounding-controls");
             assert.equal(
                 await page
-                    .locator(
-                        'input[ng-model="searchConfig.searchFromBeginning"]',
-                    )
+                    .locator("#search-from-beginning")
                     .isChecked(),
                 true,
             );
             assert.equal(
                 await page
-                    .locator('input[ng-model="searchConfig.searchOnEnd"]')
+                    .locator("#search-on-end")
                     .isChecked(),
                 false,
             );
             assert.equal(
                 await page
-                    .locator('input[ng-model="shouldRemoveLastHarakah"]')
+                    .locator("#remove-last-harakah")
                     .isChecked(),
                 true,
             );

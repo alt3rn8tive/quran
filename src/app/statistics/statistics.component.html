@@ -1,0 +1,241 @@
+<main class="surah-stats">
+    <header class="stats-heading">
+        <div>
+            <span class="eyebrow">أرقام تساعدك على استكشاف النص</span>
+            <h1>إحصاءات السورة</h1>
+            <p class="description">اختر سورة، ثم استكشف كلماتها وحروفها وأطوال آياتها.</p>
+        </div>
+        <a class="stats-reading-link" [href]="'#!/surah?id=' + viewState.id">قراءة السورة ←</a>
+    </header>
+    <section class="stats-controls" aria-label="اختيار السورة وطريقة العد">
+        <label>السورة
+            <select id="stats-surah" [ngModel]="viewState.id" (ngModelChange)="changeSurah($event)">
+                @for (surah of suwar; track surah.order) {
+                    <option [ngValue]="surah.order">{{ surah.order }}. {{ surah.title }}</option>
+                }
+            </select>
+        </label>
+        <label>تجميع الكلمات
+            <select id="stats-marks" [ngModel]="viewState.marks" (ngModelChange)="changeMarks($event)">
+                <option value="ignore">تجاهل التشكيل</option>
+                <option value="keep">اعتبار التشكيل</option>
+            </select>
+        </label>
+        <button type="button" (click)="copyStatisticsLink()">نسخ رابط الإحصاءات</button>
+        <button type="button" (click)="exportStatistics('summary')">تصدير الملخص CSV</button>
+    </section>
+    @if (statisticsLink) {
+        <div class="stats-share">
+            <label>رابط الإحصاءات
+                <input #shareField id="statistics-share-link" type="text" dir="ltr" readonly [value]="statisticsLink" (click)="shareField.select()">
+            </label>
+            <span role="status">{{ copyStatisticsStatus }}</span>
+        </div>
+    }
+    <section class="stats-overview" aria-labelledby="stats-surah-title">
+        <div class="stats-section-heading">
+            <h2 id="stats-surah-title">سورة {{ selectedSurah.title }}</h2>
+            <span>السورة {{ viewState.id }} · {{ selectedSurah.where }}</span>
+        </div>
+        <div class="stats-metrics" role="status" aria-live="polite">
+            <div><strong data-stat="ayat">{{ stats.ayahCount }}</strong><span>آية</span></div>
+            <div><strong data-stat="words">{{ stats.totalWords }}</strong><span>كلمة</span></div>
+            <div><strong data-stat="letters">{{ stats.totalLetters }}</strong><span>حرفاً مكتوباً</span></div>
+            <div><strong data-stat="distinct">{{ stats.distinctWords }}</strong><span>كلمة مختلفة</span></div>
+            <div><strong data-stat="once">{{ stats.singletons }}</strong><span>كلمة وردت مرة واحدة</span></div>
+            <div><strong data-stat="average">{{ stats.averageWords | number:'1.1-1' }}</strong><span>متوسط كلمات الآية</span></div>
+        </div>
+        <div class="stats-extremes">
+            <div>
+                <h3>أطول الآيات بالكلمات</h3>
+                <p>{{ stats.maxWords }} كلمة @if (stats.longest.length > 1) { <span>· {{ stats.longest.length }} آيات متساوية</span> }</p>
+                @for (verse of stats.longest; track verse.verse_id) {
+                    <button type="button" (click)="chooseStatsAyah(verse)">الآية {{ verse.verse_id }}</button>
+                }
+            </div>
+            <div>
+                <h3>أقصر الآيات بالكلمات</h3>
+                <p>{{ stats.minWords }} كلمة @if (stats.shortest.length > 1) { <span>· {{ stats.shortest.length }} آيات متساوية</span> }</p>
+                @for (verse of stats.shortest; track verse.verse_id) {
+                    <button type="button" (click)="chooseStatsAyah(verse)">الآية {{ verse.verse_id }}</button>
+                }
+            </div>
+        </div>
+        <details class="stats-method">
+            <summary>كيف تُحسب هذه الأعداد؟</summary>
+            <p>نحسب نص الآيات المرقّمة المضمّن في التطبيق فقط، بحسب الرسم الوارد فيه؛ قد تختلف الأعداد عن إحصاءات تعتمد رسماً أو تعريفاً آخر. تدخل البسملة حين تكون ضمن آية مرقّمة، مثل الفاتحة: ١ والنمل: ٣٠. لا نضيف بسملة خارج الآيات.</p>
+            <p>الكلمة وحدة مكتوبة من الحروف العربية وحركاتها؛ تبقى حروف العطف والجر المتصلة جزءاً منها. لا تُعد علامات الوقف والسجدة كلمات أو حروفاً.</p>
+            <p>عدد الحروف هو عدد الحروف العربية المكتوبة. لا نضاعف الحرف المشدّد، ولا نعدّ الحركات أو الألف الخنجرية حروفاً مستقلة. تُحسب صور الهمزة والألف كما كُتبت، دون دمجها، وكذلك الياء والألف المقصورة.</p>
+            <p>«تجاهل التشكيل» يجمع الكلمات ذات الحروف نفسها رغم اختلاف الحركات، ويغيّر عدد الكلمات المختلفة وتكراراتها فقط. يظل نص الآيات المعروض مشكولاً. تتأثر «الكلمات الواردة مرة واحدة» بطريقة التجميع المختارة.</p>
+        </details>
+    </section>
+    <div class="stats-tabs" role="group" aria-label="أقسام إحصاءات السورة">
+        <button type="button" (click)="switchStatsTab('words')" [class.active]="viewState.tab === 'words'" [attr.aria-pressed]="viewState.tab === 'words'" aria-controls="stats-words">الكلمات</button>
+        <button type="button" (click)="switchStatsTab('letters')" [class.active]="viewState.tab === 'letters'" [attr.aria-pressed]="viewState.tab === 'letters'" aria-controls="stats-letters">الحروف</button>
+        <button type="button" (click)="switchStatsTab('lengths')" [class.active]="viewState.tab === 'lengths'" [attr.aria-pressed]="viewState.tab === 'lengths'" aria-controls="stats-lengths">أطوال الآيات</button>
+    </div>
+    @switch (viewState.tab) {
+        @case ('words') {
+            <section id="stats-words" class="stats-panel" aria-labelledby="stats-words-title">
+                <div class="stats-section-heading">
+                    <div>
+                        <h2 id="stats-words-title">كلمات السورة</h2>
+                        <p class="field-hint">اضغط على كلمة لعرض جميع مواضعها في السورة. عدد التكرارات يشمل تكرار الكلمة داخل الآية نفسها.</p>
+                    </div>
+                    <button type="button" (click)="exportStatistics('words')">تصدير الكلمات المعروضة CSV</button>
+                </div>
+                <div class="stats-word-controls">
+                    <label>تصفية قائمة الكلمات
+                        <input id="stats-word-filter" type="text" [ngModel]="wordOptions.filter" (ngModelChange)="updateWordFilters({filter: $event})" maxlength="100" placeholder="ابحث في كلمات السورة">
+                    </label>
+                    <label>الترتيب
+                        <select [ngModel]="wordOptions.sort" (ngModelChange)="updateWordFilters({sort: $event})">
+                            <option value="frequency">الأكثر تكراراً</option>
+                            <option value="alphabetical">أبجدياً</option>
+                        </select>
+                    </label>
+                    <label class="stats-once">
+                        <input type="checkbox" [ngModel]="wordOptions.once" (ngModelChange)="updateWordFilters({once: $event})">
+                        الكلمات الواردة مرة واحدة فقط
+                    </label>
+                </div>
+                <div class="stats-diagram-block">
+                    <div class="stats-section-heading">
+                        <div>
+                            <h3>مقارنة تكرار الكلمات</h3>
+                            <p class="field-hint">طول الشريط يمثل عدد التكرارات. اضغط عليه أو استخدم لوحة المفاتيح لعرض مواضع الكلمة. الرسم يتبع تصفية القائمة وترتيبها.</p>
+                        </div>
+                        <label>عدد الكلمات في الرسم
+                            <select [ngModel]="diagramOptions.wordLimit" (ngModelChange)="changeWordDiagramLimit($event)">
+                                <option [ngValue]="10">10</option>
+                                <option [ngValue]="20">20</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div quran-word-chart [rows]="wordDiagramRows" [selected]="viewState.word" (wordSelect)="chooseStatsWord($event)"></div>
+                </div>
+                @if (activeWord; as word) {
+                    <section class="stats-occurrences" aria-labelledby="stats-occurrences-title">
+                        <div class="stats-section-heading">
+                            <div><h3 id="stats-occurrences-title">مواضع «{{ word.key }}»</h3><span>{{ word.count }} تكراراً في {{ wordOccurrences.length }} آية</span></div>
+                            <button type="button" (click)="chooseStatsWord(null)">إغلاق مواضع الكلمة</button>
+                        </div>
+                        @for (verse of wordOccurrences.slice(0, wordOptions.occurrenceLimit); track verse.verse_id) {
+                            <article>
+                                <p [innerHTML]="verse.html"></p>
+                                <a [href]="verseLink(verse)">سورة {{ selectedSurah.title }} - الآية {{ verse.verse_id }}</a>
+                                <small> · {{ verse.count }} تكراراً</small>
+                            </article>
+                        }
+                        @if (wordOccurrences.length > wordOptions.occurrenceLimit) {
+                            <button type="button" (click)="wordOptions.occurrenceLimit = wordOptions.occurrenceLimit + 20">عرض المزيد من الآيات</button>
+                        }
+                    </section>
+                }
+                <p class="field-hint">{{ filteredWords.length }} كلمة مختلفة في القائمة · التجميع {{ viewState.marks === 'keep' ? 'مع اعتبار التشكيل' : 'دون اعتبار التشكيل' }}. يشمل التصدير القائمة المصفّاة كاملة.</p>
+                @if (filteredWords.length) {
+                    <div class="stats-table-wrap">
+                        <table class="stats-word-table">
+                            <thead><tr><th scope="col">الكلمة</th><th scope="col">التكرار</th><th scope="col">عدد الآيات</th></tr></thead>
+                            <tbody>
+                                @for (word of filteredWords.slice(0, wordOptions.limit); track word.key) {
+                                    <tr [class.selected]="activeWord?.key === word.key">
+                                        <td>
+                                            <button type="button" class="stats-word-button" (click)="chooseStatsWord(word)" [attr.aria-label]="'مواضع الكلمة ' + word.key">{{ word.key }}</button>
+                                            <div class="stats-frequency-track" aria-hidden="true"><span [style.width.%]="100 * word.count / stats.words[0].count"></span></div>
+                                        </td>
+                                        <td>{{ word.count }}</td><td>{{ word.verseIds.length }}</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (filteredWords.length > wordOptions.limit) {
+                        <button type="button" (click)="wordOptions.limit = wordOptions.limit + 30">عرض المزيد من الكلمات</button>
+                    }
+                } @else {
+                    <p>لا توجد كلمات بهذه التصفية. جرّب تغيير النص أو إلغاء شرط الورود مرة واحدة.</p>
+                }
+            </section>
+        }
+        @case ('letters') {
+            <section id="stats-letters" class="stats-panel" aria-labelledby="stats-letters-title">
+                <div class="stats-section-heading">
+                    <div>
+                        <h2 id="stats-letters-title">تكرار الحروف المكتوبة</h2>
+                        <p class="field-hint">مرتبة من الأكثر تكراراً. النسبة من مجموع حروف السورة؛ كل صورة من صور الحرف تظهر كما كُتبت.</p>
+                    </div>
+                    <button type="button" (click)="exportStatistics('letters')">تصدير الحروف CSV</button>
+                </div>
+                <div class="stats-diagram-block">
+                    <h3>توزيع الحروف</h3>
+                    <p class="field-hint">أكثر ثمانية حروف تكراراً، ثم بقية الحروف مجتمعة. اضغط على قطاع أو اسمه لعرض العدد والنسبة. يمكنك اختيار أي حرف من القائمة الكاملة أسفل الرسم.</p>
+                    <div quran-letter-chart [rows]="stats.letters" [selected]="viewState.letter" (letterSelect)="chooseStatsLetter($event)"></div>
+                    @if (viewState.letter) {
+                        <div class="stats-letter-detail" role="status">
+                            <strong>{{ selectedLetterSummary.label }}</strong> · {{ selectedLetterSummary.count }} حرفاً · {{ selectedLetterSummary.percentage | number:'1.1-1' }}٪ من حروف السورة
+                            @if (viewState.letter === 'other') {
+                                <p>تضم:
+                                    @for (row of selectedLetterRows; track row.letter) {
+                                        <span>{{ row.letter }}{{ $last ? '' : '، ' }}</span>
+                                    }
+                                </p>
+                            }
+                            <button type="button" (click)="chooseStatsLetter(null)">إلغاء تحديد الحرف</button>
+                        </div>
+                    }
+                </div>
+                <ul class="stats-letter-grid">
+                    @for (letter of stats.letters; track letter.letter) {
+                        <li [class.selected]="viewState.letter === letter.letter">
+                            <button type="button" (click)="chooseStatsLetter(letter.letter)" [attr.aria-label]="'تحديد الحرف ' + letter.letter" [attr.aria-pressed]="viewState.letter === letter.letter"><strong>{{ letter.letter }}</strong></button>
+                            <span>{{ letter.count }} مرة</span>
+                            <small>{{ letter.percentage | number:'1.1-1' }}٪ من الحروف</small>
+                            <div class="stats-frequency-track" aria-hidden="true"><span [style.width.%]="100 * letter.count / stats.letters[0].count"></span></div>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+        @case ('lengths') {
+            <section id="stats-lengths" class="stats-panel" aria-labelledby="stats-lengths-title">
+                <div class="stats-section-heading">
+                    <div>
+                        <h2 id="stats-lengths-title">أطوال الآيات {{ viewState.metric === 'letters' ? 'بعدد الحروف' : 'بعدد الكلمات' }}</h2>
+                        <p class="field-hint">كل نقطة تمثل آية. اضغط عليها لقراءة نصها. اسحب في الرسم السفلي لتكبير نطاق من الآيات، أو حدده بالأرقام. يمكن تبديل القياس بين الكلمات والحروف.</p>
+                    </div>
+                    <button type="button" (click)="exportStatistics('lengths')">تصدير كل أطوال الآيات CSV</button>
+                </div>
+                <div class="stats-diagram-controls">
+                    <label>القياس
+                        <select [ngModel]="viewState.metric" (ngModelChange)="changeDiagramMetric($event)">
+                            <option value="words">عدد الكلمات</option><option value="letters">عدد الحروف</option>
+                        </select>
+                    </label>
+                    <label>اختيار آية
+                        <select [ngModel]="viewState.ayah" (ngModelChange)="chooseStatsAyahNumber($event)">
+                            @for (verse of stats.verses; track verse.verse_id) {
+                                <option [ngValue]="verse.verse_id">الآية {{ verse.verse_id }}</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+                <form class="stats-diagram-range" (ngSubmit)="applyDiagramRange()">
+                    <label>من الآية <input type="number" name="start" min="1" [max]="stats.ayahCount" [(ngModel)]="diagramOptions.start" required></label>
+                    <label>إلى الآية <input type="number" name="end" min="1" [max]="stats.ayahCount" [(ngModel)]="diagramOptions.end" required></label>
+                    <button type="submit">تطبيق النطاق</button>
+                    <button type="button" (click)="setDiagramRange(null, null)">عرض السورة كاملة</button>
+                </form>
+                <p class="stats-chart-label" role="status">النطاق {{ viewState.start }}–{{ viewState.end }}: {{ rangeSummary.ayat }} آية · {{ rangeSummary.words }} كلمة · {{ rangeSummary.letters }} حرفاً. ملخص السورة في الأعلى يبقى للسورة كاملة.</p>
+                <div quran-verse-chart [verses]="stats.verses" [metric]="viewState.metric" [start]="viewState.start" [end]="viewState.end" [selected]="viewState.ayah" (verseSelect)="chooseStatsAyah($event)" (rangeSelect)="setDiagramRange($event[0], $event[1])"></div>
+                <button type="button" (click)="exportStatistics('range')">تصدير النطاق CSV</button>
+                <article class="stats-selected-verse" aria-live="polite">
+                    <h3>الآية {{ selectedStatsAyah.verse_id }}</h3>
+                    <p>{{ selectedStatsAyah.text }}</p>
+                    <span>{{ selectedStatsAyah.wordCount }} كلمة · {{ selectedStatsAyah.letterCount }} حرفاً</span>
+                    <a [href]="verseLink(selectedStatsAyah)">قراءة الآية في السورة ←</a>
+                </article>
+            </section>
+        }
+    }
+</main>

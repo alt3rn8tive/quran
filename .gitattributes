@@ -1,4 +1,6 @@
 # Published assets are hashed byte-for-byte, including JSON and runtime source.
 models/** -text
+# Angular entry points and chunks are verified against published byte hashes.
+assets/angular/** -text -whitespace
 # Preserve generated third-party bundles verbatim, including their license text.
 models/runtime/**/vendor/* -whitespace

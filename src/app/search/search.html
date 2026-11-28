@@ -1,0 +1,1209 @@
+<div class="top">
+    <div id="search-container">
+        <div class="search-header">
+            <span class="eyebrow">تدبّر الكلمات · اكتشف السياق</span>
+            <h1>ابحث في القرآن بطريقتك</h1>
+            <p class="description">اكتب كلمة أو جزءاً منها. أضف الحركات التي تريد مطابقتها، واترك الباقي دون تشكيل.</p>
+            <a class="questions-entry-link" href="#!/questions">لديك سؤال؟ اقرأ الآيات المرتبطة به ←</a>
+        </div>
+        <details class="search-library">
+            <summary>
+                مكتبة أبحاثي <span>({{ vm.libraryEntries.length }})</span>
+            </summary>
+            <p class="field-hint">
+                تُحفظ في هذا المتصفح فقط. صدّر نسخة احتياطية لنقلها إلى جهاز آخر أو لحمايتها عند مسح بيانات المتصفح.
+            </p>
+            @if (vm.isSearchDone) {
+                <form class="library-save" (ngSubmit)="vm.saveToLibrary()">
+                    <label
+                        >اسم البحث
+                        <input
+                            type="text"
+                            [(ngModel)]="vm.libraryForm.name"
+                            [ngModelOptions]="{ standalone: true }"
+                            maxlength="120"
+                            required
+                            placeholder="مثلاً: كلمات بعد ولكن"
+                    /></label>
+                    <label
+                        >المجموعة
+                        <input
+                            type="text"
+                            [(ngModel)]="vm.libraryForm.group"
+                            [ngModelOptions]="{ standalone: true }"
+                            maxlength="80"
+                            list="library-group-options"
+                            placeholder="عام"
+                    /></label>
+                    <button type="submit" [disabled]="vm.queryEdited">حفظ البحث الحالي</button>
+                    @if (vm.queryEdited) {
+                        <span class="field-hint">نفّذ البحث بعد تعديل الأجزاء، ثم احفظه.</span>
+                    }
+                </form>
+            }
+            <datalist id="library-group-options">
+                @for (group of vm.libraryGroups; track group) {
+                    <option [value]="group"></option>
+                }
+            </datalist>
+            <div class="library-tools">
+                <label
+                    >تصفية المكتبة حسب المجموعة
+                    <select [(ngModel)]="vm.libraryForm.filter" [ngModelOptions]="{ standalone: true }">
+                        <option [ngValue]="null">كل المجموعات</option>
+                        @for (group of vm.libraryGroups; track group) {
+                            <option [value]="group">{{ group }}</option>
+                        }
+                    </select></label
+                >
+                <button type="button" (click)="vm.exportLibrary()" [disabled]="!vm.libraryEntries.length">
+                    تصدير المكتبة JSON
+                </button>
+                <label class="library-import-label"
+                    >استيراد مكتبة JSON
+                    <input
+                        type="file"
+                        accept="application/json,.json"
+                        (change)="importLibrary($event)"
+                        [disabled]="vm.importingLibrary"
+                /></label>
+            </div>
+            <p class="library-status" role="status" aria-live="polite">
+                {{ vm.libraryStatus }}
+            </p>
+            @if (vm.removedLibrarySearch) {
+                <button type="button" (click)="vm.undoLibraryRemove()">التراجع عن حذف البحث</button>
+            }
+            @if (!vm.libraryEntries.length) {
+                <p>لا توجد أبحاث محفوظة بعد. نفّذ بحثاً ثم سمّه واحفظه هنا.</p>
+            }
+            @if (vm.libraryEntries.length) {
+                <ul class="library-list">
+                    @for (saved of filteredLibrary; track saved.id) {
+                        <li>
+                            @if (!vm.libraryEdit || vm.libraryEdit.id !== saved.id) {
+                                <div class="library-entry">
+                                    <div>
+                                        <strong>{{ saved.name }}</strong
+                                        ><span class="library-group">{{ saved.group }}</span>
+                                    </div>
+                                    <div class="library-entry-actions">
+                                        <button
+                                            type="button"
+                                            (click)="vm.openLibrarySearch(saved)"
+                                            [attr.aria-label]="'فتح البحث ' + saved.name"
+                                        >
+                                            فتح
+                                        </button>
+                                        <button
+                                            type="button"
+                                            (click)="vm.editLibrarySearch(saved)"
+                                            [attr.aria-label]="'تعديل البحث ' + saved.name"
+                                        >
+                                            تعديل الاسم والمجموعة
+                                        </button>
+                                        <button
+                                            type="button"
+                                            (click)="vm.removeLibrarySearch(saved)"
+                                            [attr.aria-label]="'حذف البحث ' + saved.name"
+                                        >
+                                            حذف
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                            @if (vm.libraryEdit?.id === saved.id) {
+                                <form (ngSubmit)="vm.applyLibraryEdit()" class="library-edit">
+                                    <label
+                                        >اسم البحث
+                                        <input
+                                            type="text"
+                                            [(ngModel)]="vm.libraryEdit.name"
+                                            [ngModelOptions]="{
+                                                standalone: true,
+                                            }"
+                                            maxlength="120"
+                                            required
+                                    /></label>
+                                    <label
+                                        >المجموعة
+                                        <input
+                                            type="text"
+                                            [(ngModel)]="vm.libraryEdit.group"
+                                            [ngModelOptions]="{
+                                                standalone: true,
+                                            }"
+                                            maxlength="80"
+                                            list="library-group-options"
+                                    /></label>
+                                    <button type="submit">حفظ التعديل</button
+                                    ><button type="button" (click)="vm.cancelLibraryEdit()">إلغاء</button>
+                                </form>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            @if (vm.libraryEntries.length && !filteredLibrary.length) {
+                <p>لا توجد أبحاث في هذه المجموعة.</p>
+            }
+        </details>
+        @if (vm.savedQueryOnly) {
+            <div class="saved-query-note" role="status">
+                <strong>نتائج بحث محفوظ بصيغة متقدمة</strong>
+                <p>يعمل هذا الرابط كما هو. لإنشاء بحث مختلف باستخدام الأجزاء، ابدأ بحثاً جديداً.</p>
+                <button type="button" (click)="vm.startNewQuery()">ابدأ بحثاً جديداً</button>
+            </div>
+        }
+        <quran-search-assistant [applyProposal]="applyAssistantProposal"></quran-search-assistant>
+        @if (vm.assistantUndo) {
+            <p class="assistant-undo">
+                أُضيف اقتراح المساعد إلى المحرر.
+                <button type="button" (click)="vm.undoAssistantProposal()">التراجع إلى الأجزاء السابقة</button>
+            </p>
+        }
+        @if (!vm.savedQueryOnly) {
+            <form class="query-builder" (ngSubmit)="vm.searchButtonClicked()" novalidate>
+                <div class="builder-heading">
+                    <h2 id="builder-title">ماذا تريد أن تجد؟</h2>
+                    <span>رتّب الأجزاء من الأعلى إلى الأسفل</span>
+                </div>
+                <p id="builder-help" class="field-hint">
+                    ابدأ بنص تعرفه، ثم أضف أجزاءً للحروف أو الكلمات التي لا تعرفها. لا تحتاج إلى كتابة أي رموز.
+                </p>
+                <ol class="query-blocks" aria-labelledby="builder-title" aria-describedby="builder-help">
+                    @for (block of vm.queryBlocks; track block.id) {
+                        <li class="query-block" [class.exclusion-block]="block.type === 'exclude'">
+                            <div class="block-number" aria-hidden="true">
+                                {{ $index + 1 }}
+                            </div>
+                            <div class="block-editor">
+                                <label class="block-type-label" [attr.for]="'query-block-' + block.id"
+                                    >نوع الجزء {{ $index + 1 }}</label
+                                >
+                                <select
+                                    id="query-block-{{ block.id }}"
+                                    class="block-type"
+                                    [ngModel]="block.type"
+                                    (ngModelChange)="block.type = $event; vm.changeBlockType(block)"
+                                    [ngModelOptions]="{ standalone: true }"
+                                >
+                                    @for (type of vm.blockTypes; track type.value) {
+                                        <option [value]="type.value">
+                                            {{ type.label }}
+                                        </option>
+                                    }
+                                </select>
+                                <p class="block-hint" id="block-hint-{{ block.id }}">
+                                    {{ vm.blockHint(block) }}
+                                </p>
+                                @if (block.type === 'text') {
+                                    <div class="text-controls">
+                                        <label class="block-field">
+                                            <span>الكلمة أو العبارة</span>
+                                            <input
+                                                type="text"
+                                                class="block-text"
+                                                [ngModel]="block.value"
+                                                (ngModelChange)="block.value = $event; vm.builderChanged()"
+                                                [ngModelOptions]="{
+                                                    standalone: true,
+                                                }"
+                                                placeholder="مثلاً: رحمة أو كل نفس"
+                                                [attr.aria-describedby]="'block-hint-' + block.id"
+                                                autocomplete="off"
+                                            />
+                                        </label>
+                                        <label class="block-field text-match-field">
+                                            <span>مطابقة هذا الجزء</span>
+                                            <select
+                                                [ngModel]="block.matchMode"
+                                                (ngModelChange)="block.matchMode = $event; vm.builderChanged()"
+                                                [ngModelOptions]="{
+                                                    standalone: true,
+                                                }"
+                                            >
+                                                @for (option of vm.textMatchOptions; track option.value) {
+                                                    <option [value]="option.value">
+                                                        {{ option.label }}
+                                                    </option>
+                                                }
+                                            </select>
+                                        </label>
+                                        <p class="field-hint">
+                                            {{ vm.textMatchHint(block) }}
+                                        </p>
+                                    </div>
+                                }
+                                @if (block.type === 'alternatives' || block.type === 'exclude') {
+                                    <div class="choice-controls">
+                                        @if (block.type === 'exclude') {
+                                            <label class="block-field">
+                                                <span>نطاق الاستبعاد</span>
+                                                <select
+                                                    [ngModel]="block.scope"
+                                                    (ngModelChange)="block.scope = $event; vm.builderChanged()"
+                                                    [ngModelOptions]="{
+                                                        standalone: true,
+                                                    }"
+                                                >
+                                                    <option value="verse">
+                                                        الآية كاملة إذا احتوت على أحد الخيارات
+                                                    </option>
+                                                    <option value="word">الكلمات المطابقة فقط</option>
+                                                </select>
+                                            </label>
+                                        }
+                                        @if (block.type === 'exclude' && block.scope === 'word') {
+                                            <p class="field-hint">
+                                                يُفحص كامل الكلمة المحيطة بالمطابقة، حتى لو بحثت عن جزء منها. تبقى
+                                                الكلمات الأخرى في الآية ضمن النتائج.
+                                            </p>
+                                        }
+                                        @for (choice of block.choices; track $index) {
+                                            <div class="choice-row">
+                                                <label class="block-field"
+                                                    ><span>الخيار {{ $index + 1 }}</span
+                                                    ><input
+                                                        type="text"
+                                                        [ngModel]="choice.value"
+                                                        (ngModelChange)="choice.value = $event; vm.builderChanged()"
+                                                        [ngModelOptions]="{
+                                                            standalone: true,
+                                                        }"
+                                                        placeholder="اكتب كلمة أو عبارة"
+                                                        autocomplete="off"
+                                                /></label>
+                                                <button
+                                                    type="button"
+                                                    (click)="vm.removeChoice(block, $index)"
+                                                    [disabled]="
+                                                        block.choices.length <= (block.type === 'exclude' ? 1 : 2)
+                                                    "
+                                                    [attr.aria-label]="'حذف الخيار ' + ($index + 1)"
+                                                >
+                                                    حذف
+                                                </button>
+                                            </div>
+                                        }
+                                        <button
+                                            type="button"
+                                            (click)="vm.addChoice(block)"
+                                            [disabled]="block.choices.length >= 10"
+                                        >
+                                            إضافة خيار
+                                        </button>
+                                        <label class="block-field text-match-field"
+                                            ><span>مطابقة الخيارات</span
+                                            ><select
+                                                [ngModel]="block.matchMode"
+                                                (ngModelChange)="block.matchMode = $event; vm.builderChanged()"
+                                                [ngModelOptions]="{
+                                                    standalone: true,
+                                                }"
+                                            >
+                                                @for (option of vm.listMatchOptions; track option.value) {
+                                                    <option [value]="option.value">
+                                                        {{ option.label }}
+                                                    </option>
+                                                }
+                                            </select></label
+                                        >
+                                        @if (block.type === 'exclude') {
+                                            <p class="field-hint">
+                                                هذا شرط للتصفية؛ لا يضيف كلمة أو مسافة إلى النمط. أضف جزءاً للبحث مع هذا
+                                                الشرط.
+                                            </p>
+                                        }
+                                    </div>
+                                }
+                                @if (block.type === 'symbol') {
+                                    <div class="symbol-controls">
+                                        <label class="block-field">
+                                            <span>العلامة القرآنية</span>
+                                            <select
+                                                [ngModel]="block.symbol"
+                                                (ngModelChange)="block.symbol = $event; vm.builderChanged()"
+                                                [ngModelOptions]="{
+                                                    standalone: true,
+                                                }"
+                                            >
+                                                @for (symbol of vm.symbolOptions; track symbol.value) {
+                                                    <option [value]="symbol.value">
+                                                        {{ symbol.label }}
+                                                        {{ symbol.display }}
+                                                    </option>
+                                                }
+                                            </select>
+                                        </label>
+                                        <div class="symbol-explanation">
+                                            <strong class="symbol-glyph" aria-hidden="true">{{
+                                                vm.symbolInfo(block).display
+                                            }}</strong>
+                                            <p>
+                                                {{ vm.symbolInfo(block).hint }}
+                                            </p>
+                                        </div>
+                                        <div class="block-control-grid">
+                                            <label class="block-field">
+                                                <span>ما الذي تريد العثور عليه؟</span>
+                                                <select
+                                                    [ngModel]="block.symbolMode"
+                                                    (ngModelChange)="block.symbolMode = $event; vm.builderChanged()"
+                                                    [ngModelOptions]="{
+                                                        standalone: true,
+                                                    }"
+                                                >
+                                                    <option value="only">العلامة نفسها</option>
+                                                    <option value="before">الكلمات قبل العلامة</option>
+                                                    <option value="after">الكلمات بعد العلامة</option>
+                                                </select>
+                                            </label>
+                                            @if (block.symbolMode !== 'only') {
+                                                <label class="block-field">
+                                                    <span>عدد الكلمات القريبة من العلامة</span>
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        max="20"
+                                                        step="1"
+                                                        [ngModel]="block.count"
+                                                        (ngModelChange)="block.count = $event; vm.builderChanged()"
+                                                        [ngModelOptions]="{
+                                                            standalone: true,
+                                                        }"
+                                                    />
+                                                </label>
+                                            }
+                                        </div>
+                                        @if (block.symbolMode !== 'only') {
+                                            <p class="field-hint">
+                                                تُجمع الكلمات داخل الآية نفسها. لا تُحتسب العلامة إن لم توجد كلمات
+                                                بالعدد المطلوب في الجهة المختارة.
+                                            </p>
+                                        }
+                                    </div>
+                                }
+                                @if (block.type === 'letter') {
+                                    <div class="letter-controls">
+                                        <div class="block-control-grid">
+                                            <label class="block-field">
+                                                <span>الحرف المطلوب</span>
+                                                <select
+                                                    [ngModel]="block.letterMode"
+                                                    (ngModelChange)="block.letterMode = $event; vm.builderChanged()"
+                                                    [ngModelOptions]="{
+                                                        standalone: true,
+                                                    }"
+                                                >
+                                                    <option value="any">أي حرف</option>
+                                                    <option value="specific">حرف محدد</option>
+                                                </select>
+                                            </label>
+                                            @if (block.letterMode === 'specific') {
+                                                <label class="block-field">
+                                                    <span>اختر الحرف</span>
+                                                    <select
+                                                        [ngModel]="block.value"
+                                                        (ngModelChange)="block.value = $event; vm.builderChanged()"
+                                                        [ngModelOptions]="{
+                                                            standalone: true,
+                                                        }"
+                                                    >
+                                                        <option value="">اختر الحرف</option>
+
+                                                        @for (letter of vm.letterOptions; track letter) {
+                                                            <option [value]="letter">
+                                                                {{ letter }}
+                                                            </option>
+                                                        }
+                                                    </select>
+                                                </label>
+                                            }
+                                            <label class="block-field">
+                                                <span>حركة الحرف</span>
+                                                <select
+                                                    [ngModel]="block.mark"
+                                                    (ngModelChange)="block.mark = $event; vm.builderChanged()"
+                                                    [ngModelOptions]="{
+                                                        standalone: true,
+                                                    }"
+                                                >
+                                                    @for (mark of vm.harakahOptions; track mark.value) {
+                                                        <option [value]="mark.value">
+                                                            {{ mark.label }}
+                                                        </option>
+                                                    }
+                                                    @if (block.mark.length > 1) {
+                                                        <option [value]="block.mark">الحركات المحفوظة</option>
+                                                    }
+                                                </select>
+                                            </label>
+                                        </div>
+                                        <label class="shadda-control"
+                                            ><input
+                                                type="checkbox"
+                                                [ngModel]="block.shadda"
+                                                (ngModelChange)="block.shadda = $event; vm.builderChanged()"
+                                                [ngModelOptions]="{
+                                                    standalone: true,
+                                                }"
+                                            />
+                                            مع شدة</label
+                                        >
+                                        @if (block.letterMode === 'specific') {
+                                            <label class="shadda-control"
+                                                ><input
+                                                    type="checkbox"
+                                                    [ngModel]="block.letterOptional"
+                                                    (ngModelChange)="block.letterOptional = $event; vm.builderChanged()"
+                                                    [ngModelOptions]="{
+                                                        standalone: true,
+                                                    }"
+                                                />
+                                                هذا الحرف اختياري؛ قد يظهر مرة واحدة أو لا يظهر</label
+                                            >
+                                        }
+                                    </div>
+                                }
+                                @if (block.type === 'letters') {
+                                    <div class="letter-count-controls">
+                                        <label class="block-field"
+                                            ><span>عدد الحروف غير المحددة</span
+                                            ><select
+                                                [ngModel]="block.repetition"
+                                                (ngModelChange)="block.repetition = $event; vm.builderChanged()"
+                                                [ngModelOptions]="{
+                                                    standalone: true,
+                                                }"
+                                            >
+                                                @for (option of vm.repetitionOptions; track option.value) {
+                                                    <option [value]="option.value">
+                                                        {{ option.label }}
+                                                    </option>
+                                                }
+                                            </select></label
+                                        >
+                                        @if (block.repetition === 'exact') {
+                                            <label class="block-field text-match-field"
+                                                ><span>عدد الحروف</span
+                                                ><input
+                                                    type="number"
+                                                    min="1"
+                                                    max="50"
+                                                    step="1"
+                                                    [ngModel]="block.count"
+                                                    (ngModelChange)="block.count = $event; vm.builderChanged()"
+                                                    [ngModelOptions]="{
+                                                        standalone: true,
+                                                    }"
+                                            /></label>
+                                        }
+                                        @if (block.repetition === 'range') {
+                                            <div class="block-control-grid">
+                                                <label class="block-field"
+                                                    ><span>أقل عدد من الحروف</span
+                                                    ><input
+                                                        type="number"
+                                                        min="1"
+                                                        max="50"
+                                                        step="1"
+                                                        [ngModel]="block.minCount"
+                                                        (ngModelChange)="block.minCount = $event; vm.builderChanged()"
+                                                        [ngModelOptions]="{
+                                                            standalone: true,
+                                                        }"
+                                                /></label>
+                                                <label class="block-field"
+                                                    ><span>أكبر عدد من الحروف</span
+                                                    ><input
+                                                        type="number"
+                                                        min="1"
+                                                        max="50"
+                                                        step="1"
+                                                        [ngModel]="block.maxCount"
+                                                        (ngModelChange)="block.maxCount = $event; vm.builderChanged()"
+                                                        [ngModelOptions]="{
+                                                            standalone: true,
+                                                        }"
+                                                /></label>
+                                            </div>
+                                        }
+                                        @if (block.repetition === 'exact' || block.repetition === 'range') {
+                                            <p class="field-hint">
+                                                الحركات لا تُحسب حروفاً. اختر من حرف واحد إلى 50 حرفاً.
+                                            </p>
+                                        }
+                                    </div>
+                                }
+                                @if (block.type === 'context') {
+                                    <div class="surrounding-controls">
+                                        <label class="block-field">
+                                            <span>العبارة المعروفة</span>
+                                            <input
+                                                type="text"
+                                                [ngModel]="block.value"
+                                                (ngModelChange)="block.value = $event; vm.builderChanged()"
+                                                [ngModelOptions]="{
+                                                    standalone: true,
+                                                }"
+                                                placeholder="مثلاً: الله"
+                                                autocomplete="off"
+                                            />
+                                        </label>
+                                        <div class="block-control-grid">
+                                            <label class="block-field">
+                                                <span>الكلمات التي تريد اكتشافها</span>
+                                                <select
+                                                    [ngModel]="block.direction"
+                                                    (ngModelChange)="block.direction = $event; vm.builderChanged()"
+                                                    [ngModelOptions]="{
+                                                        standalone: true,
+                                                    }"
+                                                >
+                                                    <option value="after">بعد العبارة</option>
+                                                    <option value="before">قبل العبارة</option>
+                                                </select>
+                                            </label>
+                                            <label class="block-field">
+                                                <span>عدد الكلمات</span>
+                                                <input
+                                                    type="number"
+                                                    min="1"
+                                                    max="20"
+                                                    step="1"
+                                                    [ngModel]="block.count"
+                                                    (ngModelChange)="block.count = $event; vm.builderChanged()"
+                                                    [ngModelOptions]="{
+                                                        standalone: true,
+                                                    }"
+                                                />
+                                            </label>
+                                        </div>
+                                        <p class="field-hint">
+                                            ستجد الكلمات المختارة مع أعداد تكرارها في قائمة النتائج، والآيات الكاملة
+                                            بجانبها.
+                                        </p>
+                                    </div>
+                                }
+                                @if (block.type === 'between') {
+                                    <div class="between-controls">
+                                        <label class="block-field"
+                                            ><span>العبارة الأولى</span
+                                            ><input
+                                                type="text"
+                                                [ngModel]="block.value"
+                                                (ngModelChange)="block.value = $event; vm.builderChanged()"
+                                                [ngModelOptions]="{
+                                                    standalone: true,
+                                                }"
+                                                placeholder="مثلاً: إنما"
+                                                autocomplete="off"
+                                        /></label>
+                                        <div class="block-control-grid">
+                                            <label class="block-field"
+                                                ><span>الكلمات بين العبارتين</span
+                                                ><select
+                                                    [ngModel]="block.gapMode"
+                                                    (ngModelChange)="block.gapMode = $event; vm.builderChanged()"
+                                                    [ngModelOptions]="{
+                                                        standalone: true,
+                                                    }"
+                                                >
+                                                    @for (option of vm.gapOptions; track option.value) {
+                                                        <option [value]="option.value">
+                                                            {{ option.label }}
+                                                        </option>
+                                                    }
+                                                </select></label
+                                            >
+                                            <label class="block-field"
+                                                ><span>ترتيب العبارتين</span
+                                                ><select
+                                                    [ngModel]="block.order"
+                                                    (ngModelChange)="block.order = $event; vm.builderChanged()"
+                                                    [ngModelOptions]="{
+                                                        standalone: true,
+                                                    }"
+                                                >
+                                                    <option value="ordered">الأولى ثم الثانية</option>
+                                                    <option value="either">بأي ترتيب</option>
+                                                </select></label
+                                            >
+                                        </div>
+                                        @if (block.gapMode === 'exact') {
+                                            <label class="block-field text-match-field"
+                                                ><span>عدد الكلمات الفاصلة</span
+                                                ><input
+                                                    type="number"
+                                                    min="0"
+                                                    max="50"
+                                                    step="1"
+                                                    [ngModel]="block.gapCount"
+                                                    (ngModelChange)="block.gapCount = $event; vm.builderChanged()"
+                                                    [ngModelOptions]="{
+                                                        standalone: true,
+                                                    }"
+                                            /></label>
+                                        }
+                                        @if (block.gapMode === 'range') {
+                                            <div class="block-control-grid">
+                                                <label class="block-field"
+                                                    ><span>أقل عدد من الكلمات الفاصلة</span
+                                                    ><input
+                                                        type="number"
+                                                        min="0"
+                                                        max="50"
+                                                        step="1"
+                                                        [ngModel]="block.gapMin"
+                                                        (ngModelChange)="block.gapMin = $event; vm.builderChanged()"
+                                                        [ngModelOptions]="{
+                                                            standalone: true,
+                                                        }"
+                                                /></label>
+                                                <label class="block-field"
+                                                    ><span>أكبر عدد من الكلمات الفاصلة</span
+                                                    ><input
+                                                        type="number"
+                                                        min="0"
+                                                        max="50"
+                                                        step="1"
+                                                        [ngModel]="block.gapMax"
+                                                        (ngModelChange)="block.gapMax = $event; vm.builderChanged()"
+                                                        [ngModelOptions]="{
+                                                            standalone: true,
+                                                        }"
+                                                /></label>
+                                            </div>
+                                        }
+                                        <p class="gap-description">
+                                            {{ vm.distanceDescription(block) }}، داخل الآية نفسها. علامات الوقف لا تُحسب
+                                            كلمات.
+                                        </p>
+                                        <label class="block-field"
+                                            ><span>العبارة الثانية</span
+                                            ><input
+                                                type="text"
+                                                [ngModel]="block.endValue"
+                                                (ngModelChange)="block.endValue = $event; vm.builderChanged()"
+                                                [ngModelOptions]="{
+                                                    standalone: true,
+                                                }"
+                                                placeholder="مثلاً: هو"
+                                                autocomplete="off"
+                                        /></label>
+                                    </div>
+                                }
+                                @if (block.type === 'capture') {
+                                    <label class="block-field">
+                                        <span>عدد الكلمات المتتابعة</span>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="20"
+                                            step="1"
+                                            [ngModel]="block.count"
+                                            (ngModelChange)="block.count = $event; vm.builderChanged()"
+                                            [ngModelOptions]="{
+                                                standalone: true,
+                                            }"
+                                        />
+                                    </label>
+                                }
+                                @if (vm.canConnect($index)) {
+                                    <label class="block-connection">
+                                        <span>علاقته بالجزء السابق</span>
+                                        <select
+                                            [ngModel]="block.join"
+                                            (ngModelChange)="block.join = $event; vm.builderChanged()"
+                                            [ngModelOptions]="{
+                                                standalone: true,
+                                            }"
+                                        >
+                                            <option value="attached">متصل به دون مسافة</option>
+                                            <option value="space">بعده بمسافة</option>
+                                        </select>
+                                    </label>
+                                }
+                                @if (vm.hasSpaceBefore($index)) {
+                                    <p class="block-boundary-note">يفصل هذا الجزء عن السابق بمسافة.</p>
+                                }
+                                @if (block.type === 'letter') {
+                                    <div class="letter-preview">
+                                        <span>معاينة الحرف:</span>
+                                        <strong>{{ vm.blockPreview(block) }}</strong>
+                                    </div>
+                                }
+                            </div>
+                            <div
+                                class="block-actions"
+                                role="group"
+                                [attr.aria-label]="'ترتيب الجزء ' + ($index + 1) + ' أو حذفه'"
+                            >
+                                <button
+                                    type="button"
+                                    (click)="vm.moveBlock($index, -1)"
+                                    [disabled]="$first"
+                                    [attr.aria-label]="'نقل الجزء ' + ($index + 1) + ' إلى الأعلى'"
+                                    title="إلى الأعلى"
+                                >
+                                    ↑
+                                </button>
+                                <button
+                                    type="button"
+                                    (click)="vm.moveBlock($index, 1)"
+                                    [disabled]="$last"
+                                    [attr.aria-label]="'نقل الجزء ' + ($index + 1) + ' إلى الأسفل'"
+                                    title="إلى الأسفل"
+                                >
+                                    ↓
+                                </button>
+                                <button
+                                    type="button"
+                                    class="remove-block"
+                                    (click)="vm.removeBlock($index)"
+                                    [attr.aria-label]="'حذف الجزء ' + ($index + 1)"
+                                >
+                                    حذف
+                                </button>
+                            </div>
+                        </li>
+                    }
+                </ol>
+                @if (!vm.queryBlocks.length) {
+                    <p class="builder-empty">أضف نصاً أو جزءاً غير محدد من القائمة أدناه.</p>
+                }
+                <div class="add-block-controls">
+                    <label for="new-block-type">أضف جزءاً إلى البحث</label>
+                    <div>
+                        <select
+                            id="new-block-type"
+                            [(ngModel)]="vm.newBlockType"
+                            [ngModelOptions]="{ standalone: true }"
+                        >
+                            @for (type of vm.blockTypes; track type.value) {
+                                <option [value]="type.value">
+                                    {{ type.label }}
+                                </option>
+                            }
+                        </select>
+                        <button type="button" (click)="vm.addBlock()">إضافة جزء</button>
+                    </div>
+                </div>
+                <div class="search-tools" aria-label="أدوات الكلمات والعبارات">
+                    <button type="button" (click)="vm.addBlock('alternatives')">ابحث عن أحد الخيارات</button>
+                    <button type="button" (click)="vm.addBlock('exclude')">أضف شرط استبعاد</button>
+                    <button type="button" (click)="vm.addBlock('symbol')">ابحث بعلامة قرآنية</button>
+                    <button type="button" (click)="vm.addBlock('context')">اكتشف كلمات قبل عبارة أو بعدها</button>
+                    <button type="button" (click)="vm.addBlock('between')">ابحث عن عبارتين بينهما كلمات</button>
+                </div>
+                <div class="reference-filters">
+                    <label
+                        >{{ vm.isCrossAyah() ? 'رقم آية البداية' : 'رقم الآية' }}
+                        <input
+                            type="number"
+                            min="1"
+                            max="286"
+                            [ngModel]="vm.reference.ayah"
+                            (ngModelChange)="vm.reference.ayah = $event; vm.builderChanged()"
+                            [ngModelOptions]="{ standalone: true }"
+                            placeholder="كل الآيات"
+                    /></label>
+                    <label
+                        >السورة
+                        <select
+                            [ngModel]="vm.reference.surah"
+                            (ngModelChange)="vm.reference.surah = $event; vm.builderChanged()"
+                            [ngModelOptions]="{ standalone: true }"
+                        >
+                            <option [ngValue]="null">كل السور</option>
+                            @for (surah of vm.suwar; track surah.order) {
+                                <option [ngValue]="surah.order">
+                                    {{ surah.title }}
+                                </option>
+                            }
+                        </select></label
+                    >
+                </div>
+                <details class="global-boundary-options" [open]="vm.searchConfig.wordMatch !== 'contains'">
+                    <summary>حدود إضافية للبحث بالكامل</summary>
+                    <p class="field-hint">
+                        خيارات لكل الأجزاء مجتمعة. اختر مطابقة كل كلمة أو عبارة من داخل الجزء نفسه.
+                    </p>
+                    <fieldset class="word-match-controls">
+                        <legend>حدود البحث كله</legend>
+                        <div class="word-match-choices">
+                            @for (option of vm.wordMatchOptions; track option.value) {
+                                <label [class.selected]="vm.searchConfig.wordMatch === option.value">
+                                    <input
+                                        type="radio"
+                                        name="word-match"
+                                        [ngModel]="vm.searchConfig.wordMatch"
+                                        (ngModelChange)="vm.searchConfig.wordMatch = $event; vm.wordMatchChanged()"
+                                        [ngModelOptions]="{ standalone: true }"
+                                        [value]="option.value"
+                                    />
+                                    {{ option.label }}
+                                </label>
+                            }
+                        </div>
+                        <p class="field-hint">{{ vm.wordMatchHint() }}</p>
+                    </fieldset>
+                </details>
+                @if (vm.queryBlocks.length) {
+                    <div class="pattern-preview" aria-label="معاينة النمط">
+                        <span class="preview-label">النمط الذي تبحث عنه</span>
+                        <ol>
+                            @for (part of vm.queryBlocks; track part.id) {
+                                <li>{{ vm.blockPreview(part) }}</li>
+                            }
+                        </ol>
+                        @if (vm.queryBlocks.length > 1) {
+                            <p class="field-hint">
+                                الأجزاء المتصلة تكوّن كلمة واحدة؛ المسافات وأجزاء الكلمات تفصل بينها.
+                            </p>
+                        }
+                    </div>
+                }
+                @if (vm.builderError) {
+                    <p class="builder-error" role="alert">
+                        {{ vm.builderError }}
+                    </p>
+                }
+                <div class="builder-submit">
+                    <button class="primary-search" type="submit">ابحث في القرآن</button>
+                    @if (vm.queryEdited && vm.isSearchDone) {
+                        <p class="field-hint" role="status">تم تعديل البحث. اضغط «ابحث في القرآن» لتحديث النتائج.</p>
+                    }
+                </div>
+            </form>
+        }
+        <div class="quick-examples" aria-label="أمثلة جاهزة">
+            <span>جرّب مثالاً ثم عدّل أجزاءه:</span>
+            <button type="button" (click)="vm.loadPreset('crossAyah')">عبر آيتين: العالمين ← الرحمن</button>
+            <button type="button" (click)="vm.loadPreset('exclusion')">«علم» مع استبعاد الكلمات المنتهية بـ«ون»</button>
+            <button type="button" (click)="vm.loadPreset('capture')">جمع ثلاث كلمات بعد «ولكن»</button>
+            <button type="button" (click)="vm.useExample('۩')">مواضع السجدة</button>
+            <button type="button" (click)="vm.useExample('رحمة')">كلمة دون تشكيل</button>
+            <button type="button" (click)="vm.useExample('جِن')">حركة محددة</button>
+            <button type="button" (click)="vm.useExample('ـَاء')">حرف غير محدد</button>
+            <button type="button" (click)="vm.useExample('الله (.)')">الكلمة التالية للفظ الله</button>
+        </div>
+        <div class="search-notification">
+            @if (vm.hasInputError) {
+                <p class="error-message" role="alert">
+                    تعذّر تنفيذ هذا البحث. جرّب تعديل الأجزاء أو اختيار أحد الأمثلة.
+                </p>
+            }
+            @if (vm.isSearchDone) {
+                <p class="success-message">
+                    <button class="btn" (click)="vm.scrollToMainContainer()">انتقل لنتائج البحث</button>
+                </p>
+            }
+        </div>
+
+        @if (!vm.savedQueryOnly) {
+            <div class="search-options">
+                <label>
+                    <input
+                        type="checkbox"
+                        [ngModel]="vm.shouldRemoveLastHarakah"
+                        (ngModelChange)="vm.shouldRemoveLastHarakah = $event; vm.builderChanged()"
+                        [ngModelOptions]="{ standalone: true }"
+                        id="remove-last-harakah"
+                    />
+                    <span>جمع النتائج دون الحركة الأخيرة</span>
+                </label>
+
+                <label>
+                    <input
+                        type="checkbox"
+                        [ngModel]="vm.searchConfig.searchFromBeginning"
+                        (ngModelChange)="vm.searchConfig.searchFromBeginning = $event; vm.builderChanged()"
+                        [ngModelOptions]="{ standalone: true }"
+                        id="search-from-beginning"
+                    />
+                    <span>{{ vm.isCrossAyah() ? 'في بداية آية البداية فقط' : 'في بداية الآية فقط' }}</span>
+                </label>
+
+                <label>
+                    <input
+                        type="checkbox"
+                        [ngModel]="vm.searchConfig.searchOnEnd"
+                        (ngModelChange)="vm.searchConfig.searchOnEnd = $event; vm.builderChanged()"
+                        [ngModelOptions]="{ standalone: true }"
+                        id="search-on-end"
+                    />
+                    <span>{{ vm.isCrossAyah() ? 'في نهاية الآية الأخيرة فقط' : 'في نهاية الآية فقط' }}</span>
+                </label>
+            </div>
+        }
+
+        <a class="builder-guide-link" href="#!/search-features">كيف أبني بحثي؟ ←</a>
+    </div>
+</div>
+
+<div id="main-container">
+    @if (!vm.isSearchDone && !vm.hasInputError) {
+        <div class="results-intro">
+            <h2>كل بحث يبدأ بكلمة</h2>
+            <p>
+                أضف ما تتذكره من الآية في جزء «كلمة أو عبارة»، أو اختر مثالاً أعلاه. ستجد هنا الآيات والكلمات المطابقة
+                وعدد تكرارها.
+            </p>
+        </div>
+    }
+    @if (vm.isSearchDone) {
+        <div class="share-search">
+            <button type="button" (click)="vm.copySearchLink()" [disabled]="vm.queryEdited">نسخ رابط البحث</button>
+            @if (vm.shareUrl) {
+                <label
+                    >رابط البحث المحفوظ
+                    <input
+                        id="saved-search-link"
+                        type="text"
+                        dir="ltr"
+                        readonly
+                        [value]="vm.shareUrl"
+                        aria-label="رابط البحث المحفوظ"
+                        (click)="selectInput($event)"
+                    />
+                </label>
+            }
+            <span role="status" aria-live="polite">{{ vm.copyLinkStatus }}</span>
+        </div>
+    }
+    @if (vm.isSearchDone) {
+        <div class="results-summary" role="status">
+            <span
+                >{{ vm.resultStats.occurrences }} مطابقة ·
+                {{ vm.resultStats.groups }}
+                {{ vm.resultsCrossAyah ? 'مجموعة آيات' : 'آية مطابقة' }} · {{ vm.resultStats.ayat }} آية مختلفة</span
+            >
+            <span
+                >{{ vm.resultStats.distinctValues }}
+                {{ vm.resultsHaveCaptures ? 'نص ملتقط مختلف' : 'نص مطابق مختلف' }}
+                · {{ vm.resultStats.values }}
+                {{ vm.resultsHaveCaptures ? 'تكرار للنصوص الملتقطة' : 'تكرار للنصوص المطابقة' }}</span
+            >
+            <small
+                >الأعداد تخص المجموعات المعروضة بعد التصفية. المطابقة موضع واحد؛ قد يجمع أكثر من نص ملتقط. قد تتداخل
+                مجموعات الآيات.</small
+            >
+        </div>
+    }
+    @if (vm.isSearchDone && vm.filteredAyat.length) {
+        <div class="export-results">
+            <button type="button" (click)="vm.exportResults('ayat')">تصدير الآيات CSV</button>
+            <button type="button" (click)="vm.exportResults('frequencies')">تصدير التكرارات CSV</button>
+            <span>يشمل التصدير النتائج المصفّاة في جميع الصفحات، وتُصدّر كل آية مرة واحدة.</span>
+        </div>
+    }
+
+    @if (vm.isSearchDone && !vm.pagedItems.length) {
+        <div id="empty-search-results">
+            لم نجد نتائج. جرّب إزالة بعض الحركات أو اختيار «يحتوي على» لتوسيع البحث.
+            <a href="#!/search-features">اطّلع على أمثلة البحث</a>
+        </div>
+    }
+
+    @if (vm.isSearchDone && vm.pagedItems.length) {
+        <section class="left" style="border-right: 1px">
+            <div class="sidebar-title">
+                <b>{{ vm.resultsCrossAyah ? 'عدد مجموعات المطابقة' : 'عدد الآيات' }} ({{ vm.filteredAyat.length }})</b>
+            </div>
+            <div class="filter">
+                <button class="btn pull-left" (click)="vm.clearResultsFilter()">إزالة التحديد</button>
+                <p class="field-hint">
+                    التكرارات في
+                    {{ vm.changeCountsAsPerFilter ? 'المجموعات المصفّاة' : 'كل نتائج البحث' }}.
+                </p>
+                <label
+                    ><input
+                        type="checkbox"
+                        [ngModel]="vm.changeCountsAsPerFilter"
+                        (ngModelChange)="vm.changeCountsAsPerFilter = $event; vm.sortChanged()"
+                        [ngModelOptions]="{ standalone: true }"
+                    />
+                    حساب التكرارات بحسب التصفية</label
+                >
+                <span class="filter--title"> نتائج البحث ({{ vm.resultsGroup.length }}) </span>
+
+                <div class="scroll-container" (scroll)="onFrequencyScroll($event)">
+                    @for (results of vm.visibleFoundWords; track results) {
+                        @if (!vm.showOnlySelectedResults || vm.useResults[results]) {
+                            <div>
+                                <label
+                                    ><b
+                                        ><input
+                                            type="checkbox"
+                                            [ngModel]="vm.useResults[results]"
+                                            (ngModelChange)="vm.useResults[results] = $event; vm.filtersChanged()"
+                                            [ngModelOptions]="{
+                                                standalone: true,
+                                            }"
+                                        />{{ results }}</b
+                                    >
+                                    <span>({{ vm.countedAyahAttributes['matched'][results] ?? 0 }})</span>
+                                </label>
+                            </div>
+                        }
+                    }
+                    @if (vm.isLoading) {
+                        <div>
+                            <div class="loader-container">
+                                <div class="dot dot1"></div>
+                                <div class="dot dot2"></div>
+                                <div class="dot dot3"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="filter">
+                <button class="btn pull-left" (click)="vm.clearSuwarFilter()">إزالة التحديد</button>
+                <span class="filter--title"> السُوَر ({{ vm.suwarGroup.length }}) </span>
+                <div class="scroll-container">
+                    @for (surah_order of vm.suwarGroup; track surah_order) {
+                        <div>
+                            <label
+                                ><b
+                                    ><input
+                                        type="checkbox"
+                                        [ngModel]="vm.useSuwar[surah_order]"
+                                        (ngModelChange)="vm.useSuwar[surah_order] = $event; vm.filtersChanged()"
+                                        [ngModelOptions]="{ standalone: true }"
+                                    />{{ vm.suwar[surah_order - 1].title }}</b
+                                >
+                                <span>({{ vm.countedAyahAttributes['sura_id'][surah_order] ?? 0 }})</span>
+                            </label>
+                        </div>
+                    }
+                </div>
+            </div>
+        </section>
+    }
+    @if (vm.isSearchDone && vm.pagedItems.length) {
+        <section class="right" style="border-right: 1px">
+            <div>
+                <ul id="data-list">
+                    @for (
+                        searchResultItem of vm.pagedItems[vm.currentPage];
+                        track searchResultItem.sura_id + ':' + searchResultItem.verse_id
+                    ) {
+                        <li>
+                            <div class="context-actions">
+                                <button
+                                    type="button"
+                                    (click)="vm.toggleResultContext(searchResultItem, 'before')"
+                                    [disabled]="!vm.contextAyah(searchResultItem, 'before')"
+                                    [attr.aria-expanded]="!!searchResultItem.showPrevious"
+                                    [attr.aria-controls]="
+                                        'context-before-' + searchResultItem.sura_id + '-' + searchResultItem.verse_id
+                                    "
+                                >
+                                    {{ searchResultItem.showPrevious ? 'إخفاء الآية السابقة' : 'إظهار الآية السابقة' }}
+                                </button>
+                                <button
+                                    type="button"
+                                    (click)="vm.toggleResultContext(searchResultItem, 'after')"
+                                    [disabled]="!vm.contextAyah(searchResultItem, 'after')"
+                                    [attr.aria-expanded]="!!searchResultItem.showNext"
+                                    [attr.aria-controls]="
+                                        'context-after-' + searchResultItem.sura_id + '-' + searchResultItem.verse_id
+                                    "
+                                >
+                                    {{ searchResultItem.showNext ? 'إخفاء الآية التالية' : 'إظهار الآية التالية' }}
+                                </button>
+                            </div>
+                            @if (
+                                searchResultItem.showPrevious && vm.contextAyah(searchResultItem, 'before');
+                                as previousAyah
+                            ) {
+                                <div
+                                    class="ayah-context"
+                                    id="context-before-{{ searchResultItem.sura_id }}-{{ searchResultItem.verse_id }}"
+                                >
+                                    <span class="context-label">الآية السابقة للسياق</span>
+                                    <p>{{ previousAyah.text }}</p>
+                                    <a
+                                        class="ayah-source"
+                                        [href]="
+                                            '#!/surah?id=' + previousAyah.sura_id + '#ayah-' + previousAyah.verse_id
+                                        "
+                                        >سورة
+                                        {{ vm.suwar[previousAyah.sura_id - 1].title }}
+                                        - الآية {{ previousAyah.verse_id }}</a
+                                    >
+                                </div>
+                            }
+                            @for (ayah of searchResultItem.ayat; track ayah.sura_id + ':' + ayah.verse_id) {
+                                <p>
+                                    <span [innerHTML]="ayah.text_with_highlight"></span>
+                                    <b class="ayah-source">
+                                        <a [href]="'#!/surah?id=' + ayah.sura_id + '#ayah-' + ayah.verse_id">
+                                            سورة
+                                            {{ vm.suwar[ayah.sura_id - 1].title }}
+                                            - الآية
+                                            {{ ayah.verse_id }}
+                                        </a>
+                                    </b>
+                                </p>
+                            }
+                            @if (searchResultItem.showNext && vm.contextAyah(searchResultItem, 'after'); as nextAyah) {
+                                <div
+                                    class="ayah-context"
+                                    id="context-after-{{ searchResultItem.sura_id }}-{{ searchResultItem.verse_id }}"
+                                >
+                                    <span class="context-label">الآية التالية للسياق</span>
+                                    <p>{{ nextAyah.text }}</p>
+                                    <a
+                                        class="ayah-source"
+                                        [href]="'#!/surah?id=' + nextAyah.sura_id + '#ayah-' + nextAyah.verse_id"
+                                        >سورة
+                                        {{ vm.suwar[nextAyah.sura_id - 1].title }}
+                                        - الآية {{ nextAyah.verse_id }}</a
+                                    >
+                                </div>
+                            }
+                        </li>
+                    }
+                </ul>
+            </div>
+
+            <div class="pagination pull-right">
+                <ul>
+                    <li [class.disabled]="vm.currentPage === 0">
+                        <a
+                            href=""
+                            [attr.aria-disabled]="vm.currentPage === 0"
+                            (click)="$event.preventDefault(); vm.prevPage()"
+                            >« السابق</a
+                        >
+                    </li>
+                    @for (n of vm.range(vm.pagedItems.length); track n) {
+                        <li
+                            [class.active]="n === vm.currentPage"
+                            [class.show]="n - 5 < vm.currentPage && n + 5 > vm.currentPage"
+                        >
+                            <a
+                                href=""
+                                [attr.aria-current]="n === vm.currentPage ? 'page' : null"
+                                (click)="$event.preventDefault(); vm.setPage(n)"
+                                >{{ n + 1 }}</a
+                            >
+                        </li>
+                    }
+                    <li [class.disabled]="vm.currentPage === vm.pagedItems.length - 1">
+                        <a
+                            href=""
+                            [attr.aria-disabled]="vm.currentPage === vm.pagedItems.length - 1"
+                            (click)="$event.preventDefault(); vm.nextPage()"
+                            >التالي »</a
+                        >
+                    </li>
+                </ul>
+            </div>
+        </section>
+    }
+</div>

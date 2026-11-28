@@ -46,6 +46,13 @@ const runSemantic = process.argv.includes('--semantic');
             await page
                 .getByRole('button', { name: 'ابحث عن إجابة', exact: true })
                 .click();
+            const token = Buffer.from(
+                JSON.stringify({ question }),
+                'utf8',
+            ).toString('base64url');
+            await page.waitForURL(
+                (url) => url.hash === '#!/questions?q=v1.' + token,
+            );
             await page.locator('.questions-response').waitFor();
         }
         await page
@@ -86,7 +93,22 @@ const runSemantic = process.argv.includes('--semantic');
         assert.equal(await input.inputValue(), 'ما هي دلائل رحمة الله؟');
         await page.locator('.questions-answer a').first().click();
         await page.waitForURL(/#!\/surah\?id=\d+#ayah-\d+/);
-        await page.locator('#' + page.url().split('#').pop()).waitFor();
+        const target = page.url().split('#').pop();
+        await page.waitForFunction((id) => {
+            const verse = document.getElementById(id);
+            if (!verse) return false;
+            const bounds = verse.getBoundingClientRect();
+            return bounds.top >= -1 && bounds.top < innerHeight;
+        }, target);
+        await page.locator('#surah-search-title').fill('البَقَرَة');
+        assert.equal(await page.locator('#suwar-list a').count(), 1);
+        await page.locator('#surah-search-number').fill('۲');
+        assert.equal(
+            await page.locator('#suwar-list a').getAttribute('href'),
+            '#!/surah?id=2#surah',
+        );
+        await page.locator('#surah-search-number').fill('١');
+        assert.equal(await page.locator('#suwar-list a').count(), 0);
         await page.goBack();
         await page.waitForURL(saved);
         await page.locator('#questions-answer-title').waitFor();
@@ -196,6 +218,7 @@ const runSemantic = process.argv.includes('--semantic');
                 desktop: true,
                 mobileWidths: [320, 390],
                 exactVerseLinks: true,
+                citationScrollAndReaderFilters: true,
                 distinguishVocalization: true,
                 scopedAbstention: true,
                 savedQuestionReload: true,

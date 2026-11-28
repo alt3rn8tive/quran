@@ -1,0 +1,471 @@
+import { DOCUMENT } from '@angular/common';
+import {
+    afterNextRender,
+    ChangeDetectionStrategy,
+    ChangeDetectorRef,
+    Component,
+    DestroyRef,
+    inject,
+    Injector,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { PageLocation } from '../core/page-location';
+import { all_ayat, all_suwar, QuranSearchLink } from '../core/quran-engine.mjs';
+import { QuranExtractive, QuranQuestions } from '../core/quran-questions.mjs';
+import { releaseVersion } from '../core/release';
+
+interface Verse {
+    ref: string;
+    label: string;
+    href: string;
+    text: string;
+}
+
+interface Answer {
+    question: string;
+    points: Array<{ text: string; verses: Verse[] }>;
+    kind?: 'extractive';
+    constraint?: string;
+    scope?: string;
+}
+
+interface Topic extends Answer {
+    id: string;
+    filterText: string;
+}
+
+interface Clarification {
+    clarification: string;
+    blockCandidates: boolean;
+    constraint?: string;
+    scope?: string;
+}
+
+interface WorkerReply {
+    id: number;
+    progress?: { total: number; loaded: number };
+    results?: Array<{ ref: string; score: number }>;
+}
+
+type RetrievalStatus = 'idle' | 'loading' | 'searching' | 'ready';
+type Corpus = ReturnType<typeof QuranQuestions.createCorpus>;
+
+const modelManifest = 'models/quran-questions-e5-v1/manifest.json';
+const catalogPath = 'data/quran-questions.json';
+const pageSize = 6;
+
+@Component({
+    selector: 'quran-questions',
+    standalone: true,
+    imports: [FormsModule],
+    templateUrl: './questions.component.html',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class QuestionsComponent {
+    private readonly location = inject(PageLocation);
+    private readonly document = inject(DOCUMENT);
+    private readonly injector = inject(Injector);
+    private readonly change = inject(ChangeDetectorRef);
+    private readonly destroyRef = inject(DestroyRef);
+
+    private readonly manifestRequest = new AbortController();
+    private catalogRequest?: AbortController;
+    private corpus?: Corpus;
+    private catalog?: ReturnType<typeof QuranQuestions.createCatalog>;
+    private extractive?: ReturnType<typeof QuranExtractive.create>;
+    private worker?: Worker;
+    private workerTimer?: ReturnType<typeof setTimeout>;
+    private queryId = 0;
+
+    private resultPool: Verse[] = [];
+    private lexicalResults: Verse[] = [];
+    private semanticResults: Verse[] | null = null;
+    private candidateRefs: Set<string> | null = null;
+
+    input = '';
+    submitted = '';
+    topicFilter = '';
+    topics: Topic[] = [];
+    examples: Topic[] = [];
+    relatedTopics: Topic[] = [];
+    results: Verse[] = [];
+    answer: Answer | null = null;
+    interpretation: Array<{ label: string; value: string }> = [];
+    clarification = '';
+    error = '';
+    ready = false;
+    reference = false;
+    blockCandidates = false;
+    candidatesOpen = false;
+    canShowMore = false;
+    canSwitchResults = false;
+    showingSemantic = false;
+    resultTitle = '';
+    retrieval = {
+        available: false,
+        status: 'idle' as RetrievalStatus,
+        progress: null as number | null,
+        message: '',
+        megabytes: 0,
+    };
+
+    constructor() {
+        this.destroyRef.onDestroy(() => {
+            this.catalogRequest?.abort();
+            this.manifestRequest.abort();
+            this.stopWorker();
+        });
+        this.location.changes
+            .pipe(takeUntilDestroyed())
+            .subscribe(() => this.readLocation());
+        void this.loadCatalog();
+        if (typeof Worker !== 'undefined') void this.describeSemantic();
+    }
+
+    get visibleTopics(): Topic[] {
+        const filter = QuranQuestions.normalize(this.topicFilter);
+        return filter
+            ? this.topics.filter((topic) => topic.filterText.includes(filter))
+            : this.topics;
+    }
+
+    get semanticBusy(): boolean {
+        return (
+            this.retrieval.status === 'loading' ||
+            this.retrieval.status === 'searching'
+        );
+    }
+
+    get canSearchSemantically(): boolean {
+        return (
+            this.retrieval.available &&
+            !this.answer &&
+            !this.reference &&
+            !this.blockCandidates &&
+            /[\u0621-\u063a\u0641-\u064a]/u.test(this.submitted)
+        );
+    }
+
+    async loadCatalog(): Promise<void> {
+        this.catalogRequest?.abort();
+        const request = new AbortController();
+        this.catalogRequest = request;
+        this.ready = false;
+        this.error = '';
+
+        try {
+            const response = await fetch(
+                catalogPath + '?v=' + encodeURIComponent(releaseVersion),
+                {
+                    signal: request.signal,
+                },
+            );
+            if (!response.ok)
+                throw new Error('Question catalog is unavailable');
+            const data = await response.json();
+            if (request.signal.aborted) return;
+
+            const corpus = (this.corpus ??= QuranQuestions.createCorpus(
+                all_ayat,
+                all_suwar,
+            ));
+            const catalog = QuranQuestions.createCatalog(data, corpus);
+            this.catalog = catalog;
+            this.extractive = QuranExtractive.create(
+                all_ayat,
+                all_suwar,
+                corpus,
+                corpus.findPhrase,
+            );
+            this.topics = catalog.topics;
+            this.examples = this.topics.slice(0, 4);
+            this.ready = true;
+            this.readLocation();
+        } catch {
+            if (request.signal.aborted) return;
+            this.error = 'تعذّر تحميل الأسئلة. حاول مرة أخرى.';
+        } finally {
+            if (!request.signal.aborted) this.change.markForCheck();
+        }
+    }
+
+    ask(): void {
+        const question = this.input.trim();
+        if (!this.ready || !question || question.length > 320) return;
+        this.showQuestion(question);
+        this.location.write({ q: QuranSearchLink.encode({ question }) });
+        afterNextRender(
+            () => this.document.getElementById('questions-response')?.focus(),
+            {
+                injector: this.injector,
+            },
+        );
+    }
+
+    askExample(question: string): void {
+        this.input = question;
+        this.ask();
+    }
+
+    more(): void {
+        this.results = this.resultPool.slice(0, this.results.length + pageSize);
+        this.canShowMore = this.resultPool.length > this.results.length;
+    }
+
+    switchResults(): void {
+        if (!this.semanticResults) return;
+        this.showingSemantic = !this.showingSemantic;
+        this.resultTitle = this.showingSemantic
+            ? 'آيات مقترحة للقراءة'
+            : 'آيات توافق كلمات السؤال';
+        this.showResults(
+            this.showingSemantic ? this.semanticResults : this.lexicalResults,
+        );
+    }
+
+    cancelSemantic(): void {
+        this.stopWorker();
+        this.retrieval.message = 'توقّف البحث عن الآيات ذات الصلة.';
+    }
+
+    searchSemantically(): void {
+        if (!this.canSearchSemantically || this.semanticBusy) return;
+        const id = ++this.queryId;
+        this.retrieval.message = '';
+        this.retrieval.status = this.worker ? 'searching' : 'loading';
+        this.retrieval.progress = null;
+
+        const fail = () => {
+            if (id !== this.queryId) return;
+            this.stopWorker();
+            this.retrieval.message =
+                'تعذّر البحث عن الآيات ذات الصلة. يمكنك المحاولة مجددًا.';
+            this.change.markForCheck();
+        };
+
+        try {
+            const workerUrl =
+                'js/quran-retrieval-worker.mjs?v=' +
+                encodeURIComponent(releaseVersion);
+            const worker = (this.worker ??= new Worker(
+                new URL(workerUrl, this.document.baseURI),
+                {
+                    type: 'module',
+                },
+            ));
+            worker.onerror = fail;
+            worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
+                if (id !== this.queryId || data?.id !== id) return;
+                if (data.progress) {
+                    const { total, loaded } = data.progress;
+                    this.retrieval.progress =
+                        total > 0
+                            ? Math.min(100, Math.round((100 * loaded) / total))
+                            : null;
+                    if (this.retrieval.progress === 100)
+                        this.retrieval.status = 'searching';
+                } else if (Array.isArray(data.results)) {
+                    this.showSemanticResults(data.results);
+                } else {
+                    fail();
+                    return;
+                }
+                this.change.markForCheck();
+            };
+            this.workerTimer = setTimeout(fail, 120_000);
+            worker.postMessage({
+                id,
+                question: this.submitted,
+                ...(this.candidateRefs
+                    ? { candidateRefs: [...this.candidateRefs] }
+                    : {}),
+            });
+        } catch {
+            fail();
+        }
+    }
+
+    private async describeSemantic(): Promise<void> {
+        const signal = this.manifestRequest.signal;
+        try {
+            const response = await fetch(modelManifest, { signal });
+            if (!response.ok) return;
+            const info = await response.json();
+            if (
+                signal.aborted ||
+                info.version !== 1 ||
+                info.count !== all_ayat.length ||
+                !Number.isFinite(info.totalBytes) ||
+                info.totalBytes <= 0
+            )
+                return;
+            this.retrieval.available = true;
+            this.retrieval.megabytes = Math.ceil(
+                info.totalBytes / (1024 * 1024),
+            );
+            this.change.markForCheck();
+        } catch {
+            // The prepared topics, literal lookup and references still work without the model.
+        }
+    }
+
+    private readLocation(): void {
+        if (!this.ready) return;
+        const raw = this.location.read()['q'];
+        const value: unknown =
+            typeof raw === 'string' && raw.length < 4096
+                ? QuranSearchLink.parameters({ q: raw }).question
+                : '';
+        const question =
+            typeof value === 'string' && value.length <= 320
+                ? value.trim()
+                : '';
+        if (question === this.submitted) return;
+        this.input = question;
+        this.showQuestion(question);
+        this.change.markForCheck();
+    }
+
+    private showQuestion(question: string): void {
+        if (!this.corpus || !this.extractive || !this.catalog) return;
+        if (this.semanticBusy) this.stopWorker();
+        this.submitted = question;
+        this.retrieval.message = '';
+        this.answer = null;
+        this.clarification = '';
+        this.blockCandidates = false;
+        this.candidatesOpen = false;
+
+        const scope = QuranQuestions.constraints(question);
+        const phrases = scope.phrases ?? [];
+        const direct = question ? this.corpus.reference(question) : null;
+        this.reference = direct !== null;
+        const malformed = scope.invalid || phrases.length > 1;
+        const extracted: Answer | Clarification | null =
+            !this.reference && question && !malformed
+                ? this.extractive.answer(question)
+                : null;
+
+        if (malformed) {
+            this.clarification =
+                'اكتب عبارة واحدة بين علامتي تنصيص متطابقتين حتى أحدد اللفظ المطلوب.';
+            this.blockCandidates = true;
+        } else if (extracted && 'clarification' in extracted) {
+            this.clarification = extracted.clarification;
+            this.blockCandidates = extracted.blockCandidates;
+        } else if (!this.reference && question) {
+            this.answer = extracted || this.catalog.answer(question, scope);
+            if (
+                !this.answer &&
+                /(?:^|\s)(?:في|من) سور[هة](?:\s|$)/u.test(
+                    QuranQuestions.normalize(question),
+                )
+            ) {
+                this.clarification =
+                    'لتقييد البحث بسورة، جرّب «أين وردت كلمة “…” في سورة …؟» أو اكتب رقم السورة والآية.';
+                this.blockCandidates = true;
+            }
+        }
+
+        const literal = phrases[0] || extracted?.constraint;
+        this.interpretation = [];
+        if (literal)
+            this.interpretation.push({
+                label: 'اللفظ المطلوب',
+                value: literal,
+            });
+        if (scope.evidence?.length)
+            this.interpretation.push({
+                label: 'الحركات المحددة',
+                value: scope.evidence.join('، '),
+            });
+        if (literal && /[\u064b-\u0652\u0670]/u.test(literal))
+            this.interpretation.push({
+                label: 'مطابقة الحركات',
+                value: 'الحركات المكتوبة في اللفظ',
+            });
+        if (extracted?.scope)
+            this.interpretation.push({
+                label: 'السورة',
+                value: extracted.scope,
+            });
+
+        this.candidateRefs =
+            !this.blockCandidates && !this.answer && !this.reference
+                ? this.corpus.matchingRefs(scope)
+                : null;
+        if (this.candidateRefs && !this.candidateRefs.size) {
+            this.clarification =
+                'لم أجد آية تطابق اللفظ والحركات التي كتبتها. راجع الحركات أو اكتب رقم السورة والآية.';
+            this.blockCandidates = true;
+        }
+        if (question && !this.answer && !this.reference && !this.clarification)
+            this.clarification =
+                'لم أجد إجابة مباشرة لهذا السؤال. يمكنك تحديد اللفظ بين علامتي تنصيص أو قراءة الآيات المقترحة.';
+
+        const canSuggest =
+            question &&
+            !this.blockCandidates &&
+            !this.answer &&
+            !this.reference;
+        this.relatedTopics = canSuggest
+            ? this.catalog.related(question, scope)
+            : [];
+        this.lexicalResults = canSuggest
+            ? this.corpus.search(question, this.candidateRefs, false)
+            : [];
+        this.semanticResults = null;
+        this.canSwitchResults = false;
+        this.showingSemantic = false;
+        this.resultTitle = this.reference
+            ? 'الآيات المطلوبة'
+            : 'آيات توافق كلمات السؤال';
+        this.showResults(direct ?? this.lexicalResults);
+    }
+
+    private showSemanticResults(
+        results: Array<{ ref: string; score: number }>,
+    ): void {
+        const corpus = this.corpus;
+        if (!corpus) return;
+        clearTimeout(this.workerTimer);
+        this.workerTimer = undefined;
+        this.retrieval.status = 'ready';
+        this.retrieval.progress = null;
+        const semantic = results
+            .map((row) => row.ref)
+            .filter(
+                (ref) =>
+                    corpus.verse(ref) &&
+                    (!this.candidateRefs || this.candidateRefs.has(ref)),
+            );
+        const words = corpus
+            .search(this.submitted, this.candidateRefs, true)
+            .slice(0, 12)
+            .map((verse: Verse) => verse.ref);
+        this.semanticResults = QuranQuestions.mergeRanks(semantic, words).map(
+            corpus.verse,
+        );
+        this.canSwitchResults = true;
+        this.showingSemantic = false;
+        this.candidatesOpen = true;
+        this.switchResults();
+    }
+
+    private showResults(results: Verse[]): void {
+        this.resultPool = results;
+        this.results = results.slice(0, pageSize);
+        this.canShowMore = results.length > this.results.length;
+    }
+
+    private stopWorker(): void {
+        this.queryId++;
+        clearTimeout(this.workerTimer);
+        this.workerTimer = undefined;
+        this.worker?.terminate();
+        this.worker = undefined;
+        this.retrieval.progress = null;
+        this.retrieval.status = 'idle';
+    }
+}

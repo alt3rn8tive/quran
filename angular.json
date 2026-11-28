@@ -1,0 +1,49 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": { "analytics": false },
+  "projects": {
+    "quran": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/quran",
+            "browser": "src/main.ts",
+            "index": "src/index.html",
+            "baseHref": "./",
+            "tsConfig": "tsconfig.app.json",
+            "styles": ["style.css"],
+            "assets": [
+              { "glob": "data.js", "input": "js", "output": "js" },
+              { "glob": "query-builder.js", "input": "js", "output": "js" },
+              { "glob": "quran-retrieval-worker.mjs", "input": "js", "output": "js" },
+              { "glob": "**/*", "input": "data", "output": "data" },
+              { "glob": "**/*", "input": "models", "output": "models" },
+              { "glob": "version.json", "input": ".", "output": "." }
+            ]
+          },
+          "configurations": {
+            "production": {
+              "outputHashing": "all",
+              "optimization": { "scripts": true, "styles": { "minify": true, "inlineCritical": false }, "fonts": false }
+            },
+            "development": { "optimization": false, "sourceMap": true, "extractLicenses": false }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": { "buildTarget": "quran:build:production" },
+            "development": { "buildTarget": "quran:build:development" }
+          },
+          "defaultConfiguration": "development"
+        }
+      }
+    }
+  }
+}

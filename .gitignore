@@ -8,3 +8,6 @@ ml/arabic-planner/**/*.onnx
 ml/arabic-planner/**/*.safetensors
 ml/arabic-planner/**/*.bin
 ml/quran-questions/__pycache__/
+.angular/
+dist/
+src/generated/
