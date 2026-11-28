@@ -5,7 +5,7 @@ Angular runtime and build tools are pinned together in package.json and package-
 1. Run `npm run release` to build the production Angular app. It writes the root index.html and version.json and copies content-addressed bundles to assets/angular. The source modules use the original Quran corpus and query builder, so existing model hashes and same-origin model URLs remain valid.
 2. Run `npm run check:release` to check the source fingerprint and every recorded release file. Serve the repository root through an HTTP server under `/quran/` and run the Playwright checks in this directory. The same release also works from a project subdirectory.
 3. Commit the source and generated release together and push to gh-pages without changing history. Verify the Pages build, live version.json and the saved-link route.
-4. To publish the Angular build somewhere else, serve dist/quran/browser from `npm run build`. That directory includes the models and corpus assets.
+4. To publish the Angular build somewhere else, serve dist/quran/browser from `npm run build` and include dist/quran/3rdpartylicenses.txt. The Pages release packages those dependency notices next to its Angular bundles.
 
 Hash routes preserve existing `#!/search`, `#!/surah`, `#!/questions`, `#!/statistics` and `#!/search-features` links. A stale published document reloads once with the current release ID and keeps the hash. While the app is open, a five-minute or visibility check offers the update. Development builds skip the release check.
 

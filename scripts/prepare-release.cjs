@@ -52,6 +52,9 @@ if (!Object.keys(assets).some(file => /^main.*\.js$/.test(file))) {
     throw new Error('Angular build did not produce a browser entry point.');
 }
 const build = hash(sourceHash + JSON.stringify(assets)).slice(0, 12);
+const licenseName = '3rdpartylicenses.txt';
+const licensePath = path.join(output, '..', licenseName);
+assets[licenseName] = hash(fs.readFileSync(licensePath));
 const prefix = 'assets/angular/' + build + '/';
 const target = path.join(repo, prefix);
 fs.mkdirSync(target, { recursive: true });
@@ -60,7 +63,7 @@ for (const [file, expected] of Object.entries(assets)) {
     if (fs.existsSync(destination) && hash(fs.readFileSync(destination)) !== expected) {
         throw new Error('Refusing to overwrite a versioned release file: ' + destination);
     }
-    fs.copyFileSync(path.join(output, file), destination);
+    fs.copyFileSync(file === licenseName ? licensePath : path.join(output, file), destination);
 }
 const index = fs.readFileSync(path.join(output, 'index.html'), 'utf8')
     .replace('name="quran-release" content="dev"', 'name="quran-release" content="' + build + '"')
