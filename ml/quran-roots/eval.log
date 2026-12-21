@@ -1,0 +1,13 @@
+train rows 393262 held 10329
+epoch 1 loss 2.1461 167s | held-out Quran words top1 9762/10329 (94.5%) top3 98.7% | modern words top1 97/101 top3 101/101
+epoch 2 loss 0.0951 178s | held-out Quran words top1 9950/10329 (96.3%) top3 99.2% | modern words top1 96/101 top3 101/101
+epoch 3 loss 0.0722 160s | held-out Quran words top1 9996/10329 (96.8%) top3 99.5% | modern words top1 96/101 top3 101/101
+epoch 4 loss 0.0613 162s | held-out Quran words top1 10060/10329 (97.4%) top3 99.7% | modern words top1 99/101 top3 101/101
+epoch 5 loss 0.0482 157s | held-out Quran words top1 10110/10329 (97.9%) top3 99.7% | modern words top1 96/101 top3 100/101
+epoch 6 loss 0.0347 158s | held-out Quran words top1 10122/10329 (98.0%) top3 99.7% | modern words top1 95/101 top3 100/101
+epoch 7 loss 0.0239 157s | held-out Quran words top1 10145/10329 (98.2%) top3 99.8% | modern words top1 92/101 top3 101/101
+epoch 8 loss 0.0168 160s | held-out Quran words top1 10154/10329 (98.3%) top3 99.9% | modern words top1 93/101 top3 100/101
+epoch 9 loss 0.0124 160s | held-out Quran words top1 10178/10329 (98.5%) top3 99.9% | modern words top1 95/101 top3 100/101
+epoch 10 loss 0.0105 156s | held-out Quran words top1 10175/10329 (98.5%) top3 99.9% | modern words top1 95/101 top3 100/101
+modern misses: [('مستشفى', 'شفي', ['شفه', 'غشو', 'أسف']), ('مستشفيات', 'شفي', ['شفه', 'شفي', 'شفع']), ('تأخير', 'أخر', ['خير', 'أخر', 'أخو']), ('سكان', 'سكن', ['كون', 'سكن', 'سنن']), ('استقامة', 'قوم', ['سقم', 'قوم', 'نقم']), ('وكالة', 'وكل', ['كلل', 'وكل', 'نكل'])]
+model alone on trained Quran spellings: top1 92301/92329 (99.97%) top3 100.00%

@@ -1,0 +1,13 @@
+train rows 414905 held 0
+epoch 1 loss 2.0877 178s
+epoch 2 loss 0.0951 184s
+epoch 3 loss 0.0741 168s
+epoch 4 loss 0.0613 170s
+epoch 5 loss 0.0487 166s
+epoch 6 loss 0.0359 165s
+epoch 7 loss 0.0251 166s
+epoch 8 loss 0.0174 170s
+epoch 9 loss 0.0131 166s
+epoch 10 loss 0.0112 171s
+model alone on trained Quran spellings: top1 102774/102808 (99.97%) top3 100.00%
+exported out/root-model 906276 bytes
